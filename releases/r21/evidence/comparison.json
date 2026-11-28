@@ -1,0 +1,217 @@
+{
+  "baseline": "9d0902c79765e54831dad7ccd2aea645521e2e0b",
+  "candidate": "fb520f1eedf047891c19cf0590b4f3b6ef9f708b",
+  "data_sha": false,
+  "method": "direct byte equality after timing",
+  "limits": [
+    "No input/reference/Master/calibrated-array SHA scans or inline pixel-output SHA in either timed implementation.",
+    "The R16 benchmark adapter disables hashing only; fixed package files and all scientific math are unchanged.",
+    "Result files are compared directly by bytes only after all timed GPU processes exit.",
+    "20 frames: two repetitions per implementation, ABBA order; 200 frames: one each, BA order.",
+    "OS cache is not purged; there is no strict cold-cache claim or statistical-significance claim.",
+    "GPU GPM metrics use recorded interval endpoints; CPU/RAM/disk metrics cover the whole host.",
+    "No official PI rerun; historical SHA-enabled timings are not mixed into this table.",
+    "Actual native GPU/RAM budgets are recorded; no 16/4 GiB artificial cap."
+  ],
+  "fp64_pairs": [
+    {
+      "size": 20,
+      "reference": "n20_r16_rep1",
+      "comparisons": [
+        {
+          "case": "n20_r16_rep1",
+          "binary_files": 60,
+          "binary_differences": [],
+          "scientific_differences": [],
+          "equal": true
+        },
+        {
+          "case": "n20_r21_rep1",
+          "binary_files": 60,
+          "binary_differences": [],
+          "scientific_differences": [],
+          "equal": true
+        },
+        {
+          "case": "n20_r21_rep2",
+          "binary_files": 60,
+          "binary_differences": [],
+          "scientific_differences": [],
+          "equal": true
+        },
+        {
+          "case": "n20_r16_rep2",
+          "binary_files": 60,
+          "binary_differences": [],
+          "scientific_differences": [],
+          "equal": true
+        }
+      ],
+      "science_equal": true
+    },
+    {
+      "size": 200,
+      "reference": "n200_r16_rep1",
+      "comparisons": [
+        {
+          "case": "n200_r21_rep1",
+          "binary_files": 424,
+          "binary_differences": [],
+          "scientific_differences": [],
+          "equal": true
+        },
+        {
+          "case": "n200_r16_rep1",
+          "binary_files": 424,
+          "binary_differences": [],
+          "scientific_differences": [],
+          "equal": true
+        }
+      ],
+      "science_equal": true
+    }
+  ],
+  "runs": [
+    {
+      "name": "n20_r16_rep1",
+      "size": 20,
+      "wall_s": 76.7374338,
+      "core_s": 75.035888,
+      "accepted_count": 18
+    },
+    {
+      "name": "n20_r21_rep1",
+      "size": 20,
+      "wall_s": 66.5776341,
+      "core_s": 65.50639,
+      "accepted_count": 18
+    },
+    {
+      "name": "n20_r21_rep2",
+      "size": 20,
+      "wall_s": 66.2796733,
+      "core_s": 65.4704564,
+      "accepted_count": 18
+    },
+    {
+      "name": "n20_r16_rep2",
+      "size": 20,
+      "wall_s": 70.6340606,
+      "core_s": 69.9600806,
+      "accepted_count": 18
+    },
+    {
+      "name": "n200_r21_rep1",
+      "size": 200,
+      "wall_s": 559.6413567,
+      "core_s": 557.3968336,
+      "accepted_count": 193
+    },
+    {
+      "name": "n200_r16_rep1",
+      "size": 200,
+      "wall_s": 1361.0691272,
+      "core_s": 1358.3499567,
+      "accepted_count": 193
+    }
+  ],
+  "mixed": {
+    "precision": "all=fp32,registration=fp64",
+    "repeat_binary_files": 60,
+    "repeat_binary_differences": [],
+    "repeat_scientific_differences": [],
+    "science_equal_scope": "Mixed repetitions only; FP64 cross-precision differences are reported separately."
+  },
+  "mixed_vs_fp64": {
+    "drizzle/pixels.npy": {
+      "shape_equal": true,
+      "shape": [
+        12844,
+        19200
+      ],
+      "dtype": "float32",
+      "pixels": 246604800,
+      "changed_pixels": 246604672,
+      "nonfinite_pairs": 0,
+      "max_abs": 0.9983005049871281,
+      "rms": 0.0019101199671755463,
+      "relative_rms": 0.08717896397868613,
+      "bitwise_equal": false
+    },
+    "drizzle/weights.npy": {
+      "shape_equal": true,
+      "shape": [
+        12844,
+        19200
+      ],
+      "dtype": "float32",
+      "pixels": 246604800,
+      "changed_pixels": 246603543,
+      "nonfinite_pairs": 0,
+      "max_abs": 0.7630336433649063,
+      "rms": 0.008333179041969554,
+      "relative_rms": 0.009778100012158012,
+      "bitwise_equal": false
+    },
+    "integration/coverage.npy": {
+      "shape_equal": true,
+      "shape": [
+        6422,
+        9600
+      ],
+      "dtype": "uint32",
+      "pixels": 61651200,
+      "changed_pixels": 307462,
+      "nonfinite_pairs": 0,
+      "max_abs": 15.0,
+      "rms": 0.10717126822473146,
+      "relative_rms": 0.00609967270409165,
+      "bitwise_equal": false
+    },
+    "integration/master.npy": {
+      "shape_equal": true,
+      "shape": [
+        6422,
+        9600
+      ],
+      "dtype": "float32",
+      "pixels": 61651200,
+      "changed_pixels": 61650100,
+      "nonfinite_pairs": 0,
+      "max_abs": 0.9984280094504356,
+      "rms": 0.0018634241860461997,
+      "relative_rms": 0.08336244892930893,
+      "bitwise_equal": false
+    },
+    "integration/rejection_high.npy": {
+      "shape_equal": true,
+      "shape": [
+        6422,
+        9600
+      ],
+      "dtype": "float32",
+      "pixels": 61651200,
+      "changed_pixels": 262522,
+      "nonfinite_pairs": 0,
+      "max_abs": 0.6666666865348816,
+      "rms": 0.005091784891544195,
+      "relative_rms": 0.10205613938665968,
+      "bitwise_equal": false
+    },
+    "integration/rejection_low.npy": {
+      "shape_equal": true,
+      "shape": [
+        6422,
+        9600
+      ],
+      "dtype": "float32",
+      "pixels": 61651200,
+      "changed_pixels": 64924,
+      "nonfinite_pairs": 0,
+      "max_abs": 0.5555555820465088,
+      "rms": 0.0023480193495434075,
+      "relative_rms": 0.03552464817410919,
+      "bitwise_equal": false
+    }
+  }
+}

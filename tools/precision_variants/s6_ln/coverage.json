@@ -1,0 +1,370 @@
+{
+  "component": "ln",
+  "baseline": "1abcee21",
+  "shared_dependency": "aaef6a75",
+  "rcr_headers_dependency": "80226c46",
+  "coverage": {
+    "ln_selected": [
+      "background nearest/bilinear coordinates and Double Mitchell/Keys interpolation",
+      "multiway even median arithmetic (sample order statistics remain Float32)",
+      "serial robust scale: four-lane fit, ordered L1 derivative, original 16-lane compensated moments",
+      "multiscale cooperative robust arithmetic: deviations, fit, probability, median mean, tails, final location/scale",
+      "coefficient horizontal/vertical B-spline filtering",
+      "sampling even median and scalar/cooperative centroid/radius arithmetic",
+      "Shepard weights, padded grid extrapolation, Double repair spline",
+      "wavelet noise scalar conversion and rejection/protection arithmetic",
+      "range median mean",
+      "final process spline and bias normalization",
+      "local_norm frame/pair/grid/batch sums and squares"
+    ],
+    "retained_original": [
+      "all original FP64 device functions and kernels (87 definitions, byte-identical source)",
+      "LN catalog matching and leaf ranks (Double); original clipping and sample-validity predicates",
+      "sample/node coordinates, sample population/fit-rank arithmetic, sorting/bit selection, all integer counters and atomics",
+      "original Float32 convolution, difference, morphological opening, masking, and scalar/grid apply",
+      "once-per-filter Double Gaussian/B3 coefficient preparation and host settings/geometry",
+      "all public Double/Float32 buffers, public structs, original launch shapes, streams, scratch accounting/lifetimes"
+    ],
+    "df64_double_math": [
+      "erf in tail probability (per-tail/rejection iteration)",
+      "erfinv in quantile generation (per fit sample)",
+      "pow in finite-population scale correction (per robust iteration)",
+      "Double buffer IO conversion and fixed control predicates/count/rank calculations"
+    ],
+    "fp32_double_math": [
+      "Double catalog matching, clipping/sample-validity/control checks and fit-rank counts",
+      "Double Gaussian/B3 coefficient preparation/host settings",
+      "Double buffer IO (conversion only); external stellar k-sigma noise/detection arithmetic follows its own component"
+    ],
+    "cross_component_change": "S4 narrow host patch: Component::rcr at single cooperative, triplet batch3, multiframe batch3 and independent serial helper; original FP64 retry remains original robust_kernel. No RCR headers included in S6 commit."
+  },
+  "validation": {
+    "compiler": "CUDA 13.2, sm_120, C++17, --fmad=false, /Zc:preprocessor, /utf-8",
+    "whole_owned_TUs_compile": "pass with shared aaef and RCR80226 headers",
+    "GPU_small_synthetic": "pass, exclusive root window, 0.383s process wall, no performance conclusion",
+    "GPU_summary": {
+      "fp64": {
+        "arithmetic_checks": 26175,
+        "different": 0,
+        "max_abs": 0,
+        "max_rel": 0,
+        "nonfinite": 0,
+        "robust_cases": 10,
+        "begin_end_flips": 0,
+        "iteration_flips": 0,
+        "status_flips": 0
+      },
+      "df64": {
+        "arithmetic_checks": 26175,
+        "different": 13078,
+        "max_abs": 3.1086244689504383e-15,
+        "max_rel": 2.5037812866122977e-14,
+        "nonfinite": 0,
+        "robust_cases": 10,
+        "begin_end_flips": 0,
+        "iteration_flips": 0,
+        "status_flips": 0
+      },
+      "fp32": {
+        "arithmetic_checks": 26175,
+        "different": 18429,
+        "max_abs": 9.052728455749559e-08,
+        "max_rel": 7.199916716645472e-07,
+        "nonfinite": 0,
+        "robust_cases": 10,
+        "begin_end_flips": 0,
+        "iteration_flips": 0,
+        "status_flips": 0
+      }
+    },
+    "CPU_actual_scalar_bodies": {
+      "fp64": {
+        "broad_bspline": {
+          "cases": 2000,
+          "different": 0,
+          "nonfinite": 0,
+          "max_abs": 0,
+          "max_rel": 0,
+          "evaluations": 0,
+          "expansions": 0,
+          "bisections": 0,
+          "expansion_cap_cases": 0,
+          "bisection_cap_cases": 0
+        },
+        "repair_spline": {
+          "cases": 2000,
+          "different": 0,
+          "nonfinite": 0,
+          "max_abs": 0,
+          "max_rel": 0,
+          "evaluations": 0,
+          "expansions": 0,
+          "bisections": 0,
+          "expansion_cap_cases": 0,
+          "bisection_cap_cases": 0
+        },
+        "process_spline": {
+          "cases": 2000,
+          "different": 0,
+          "nonfinite": 0,
+          "max_abs": 0,
+          "max_rel": 0,
+          "evaluations": 0,
+          "expansions": 0,
+          "bisections": 0,
+          "expansion_cap_cases": 0,
+          "bisection_cap_cases": 0
+        },
+        "extrapolation": {
+          "cases": 2000,
+          "different": 0,
+          "nonfinite": 0,
+          "max_abs": 0,
+          "max_rel": 0,
+          "evaluations": 0,
+          "expansions": 0,
+          "bisections": 0,
+          "expansion_cap_cases": 0,
+          "bisection_cap_cases": 0
+        },
+        "moments": {
+          "cases": 120,
+          "different": 0,
+          "nonfinite": 0,
+          "max_abs": 0,
+          "max_rel": 0,
+          "evaluations": 0,
+          "expansions": 0,
+          "bisections": 0,
+          "expansion_cap_cases": 0,
+          "bisection_cap_cases": 0
+        },
+        "l1_fit": {
+          "cases": 200,
+          "different": 0,
+          "nonfinite": 0,
+          "max_abs": 0,
+          "max_rel": 0,
+          "evaluations": 2201,
+          "expansions": 1,
+          "bisections": 1800,
+          "expansion_cap_cases": 0,
+          "bisection_cap_cases": 0
+        }
+      },
+      "df64": {
+        "broad_bspline": {
+          "cases": 2000,
+          "different": 1946,
+          "nonfinite": 0,
+          "max_abs": 1.9761969838327786e-14,
+          "max_rel": 2.331039948645397e-05,
+          "evaluations": 0,
+          "expansions": 0,
+          "bisections": 0,
+          "expansion_cap_cases": 0,
+          "bisection_cap_cases": 0
+        },
+        "repair_spline": {
+          "cases": 2000,
+          "different": 1981,
+          "nonfinite": 0,
+          "max_abs": 4.912736883966318e-15,
+          "max_rel": 2.785331337558613e-12,
+          "evaluations": 0,
+          "expansions": 0,
+          "bisections": 0,
+          "expansion_cap_cases": 0,
+          "bisection_cap_cases": 0
+        },
+        "process_spline": {
+          "cases": 2000,
+          "different": 1986,
+          "nonfinite": 0,
+          "max_abs": 1.1601830607332886e-14,
+          "max_rel": 3.335778855029308e-11,
+          "evaluations": 0,
+          "expansions": 0,
+          "bisections": 0,
+          "expansion_cap_cases": 0,
+          "bisection_cap_cases": 0
+        },
+        "extrapolation": {
+          "cases": 2000,
+          "different": 1902,
+          "nonfinite": 0,
+          "max_abs": 1.3500311979441904e-13,
+          "max_rel": 4.4054492284308074e-13,
+          "evaluations": 0,
+          "expansions": 0,
+          "bisections": 0,
+          "expansion_cap_cases": 0,
+          "bisection_cap_cases": 0
+        },
+        "moments": {
+          "cases": 120,
+          "different": 117,
+          "nonfinite": 0,
+          "max_abs": 8.731149137020111e-11,
+          "max_rel": 2.7909904258198938e-11,
+          "evaluations": 0,
+          "expansions": 0,
+          "bisections": 0,
+          "expansion_cap_cases": 0,
+          "bisection_cap_cases": 0
+        },
+        "l1_fit": {
+          "cases": 200,
+          "different": 198,
+          "nonfinite": 0,
+          "max_abs": 0.07113799497040962,
+          "max_rel": 0.08772261849987031,
+          "evaluations": 2201,
+          "expansions": 1,
+          "bisections": 1800,
+          "expansion_cap_cases": 0,
+          "bisection_cap_cases": 0
+        }
+      },
+      "fp32": {
+        "broad_bspline": {
+          "cases": 2000,
+          "different": 2000,
+          "nonfinite": 0,
+          "max_abs": 3.316117653806572e-07,
+          "max_rel": 5534.268525962113,
+          "evaluations": 0,
+          "expansions": 0,
+          "bisections": 0,
+          "expansion_cap_cases": 0,
+          "bisection_cap_cases": 0
+        },
+        "repair_spline": {
+          "cases": 2000,
+          "different": 2000,
+          "nonfinite": 0,
+          "max_abs": 1.1063396798682845e-07,
+          "max_rel": 6.483479270000203e-05,
+          "evaluations": 0,
+          "expansions": 0,
+          "bisections": 0,
+          "expansion_cap_cases": 0,
+          "bisection_cap_cases": 0
+        },
+        "process_spline": {
+          "cases": 2000,
+          "different": 2000,
+          "nonfinite": 0,
+          "max_abs": 3.7624287804738366e-07,
+          "max_rel": 0.0006495008146828633,
+          "evaluations": 0,
+          "expansions": 0,
+          "bisections": 0,
+          "expansion_cap_cases": 0,
+          "bisection_cap_cases": 0
+        },
+        "extrapolation": {
+          "cases": 2000,
+          "different": 2000,
+          "nonfinite": 0,
+          "max_abs": 3.027091068474874e-06,
+          "max_rel": 2.0015177816335e-05,
+          "evaluations": 0,
+          "expansions": 0,
+          "bisections": 0,
+          "expansion_cap_cases": 0,
+          "bisection_cap_cases": 0
+        },
+        "moments": {
+          "cases": 120,
+          "different": 120,
+          "nonfinite": 0,
+          "max_abs": 0.001817558346374426,
+          "max_rel": 0.0014763543901694708,
+          "evaluations": 0,
+          "expansions": 0,
+          "bisections": 0,
+          "expansion_cap_cases": 0,
+          "bisection_cap_cases": 0
+        },
+        "l1_fit": {
+          "cases": 200,
+          "different": 200,
+          "nonfinite": 0,
+          "max_abs": 0.04217065743096449,
+          "max_rel": 0.04780809853647413,
+          "evaluations": 2201,
+          "expansions": 1,
+          "bisections": 1800,
+          "expansion_cap_cases": 0,
+          "bisection_cap_cases": 0
+        }
+      }
+    },
+    "resources_entry_count": 160,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  "iteration_reporting": {
+    "production_available": [
+      "GlassLNRobustResult begin/end/status and outer iterations",
+      "background clipped/rejected/sampling_nodes counts"
+    ],
+    "CPU_probe_available": [
+      "L1 objective evaluation count, bracket expansions/bisections, 256-limit cases"
+    ],
+    "production_unavailable": [
+      "L1 inner objective/bracket/bisection counts not exported by original ABI; no instrumentation/resources added"
+    ],
+    "CPU_L1_totals": {
+      "fp64": {
+        "cases": 200,
+        "different": 0,
+        "nonfinite": 0,
+        "max_abs": 0,
+        "max_rel": 0,
+        "evaluations": 2201,
+        "expansions": 1,
+        "bisections": 1800,
+        "expansion_cap_cases": 0,
+        "bisection_cap_cases": 0
+      },
+      "df64": {
+        "cases": 200,
+        "different": 198,
+        "nonfinite": 0,
+        "max_abs": 0.07113799497040962,
+        "max_rel": 0.08772261849987031,
+        "evaluations": 2201,
+        "expansions": 1,
+        "bisections": 1800,
+        "expansion_cap_cases": 0,
+        "bisection_cap_cases": 0
+      },
+      "fp32": {
+        "cases": 200,
+        "different": 200,
+        "nonfinite": 0,
+        "max_abs": 0.04217065743096449,
+        "max_rel": 0.04780809853647413,
+        "evaluations": 2201,
+        "expansions": 1,
+        "bisections": 1800,
+        "expansion_cap_cases": 0,
+        "bisection_cap_cases": 0
+      }
+    }
+  },
+  "risks": [
+    "No global 1e-15 claim: unchanged 2.5e-16 L1 dead zone can amplify lower precision residual sign changes. Sorted 200-case CPU fit max at-one difference .071137995 (df64) / .042170657 (fp32); both had 2201 evaluations/1 expansion/1800 bisections and no cap hits. Host libm/intrinsic substitutions do not certify GPU L1 values.",
+    "df64 exponent range is Float32; extremes and finite/conditioning changes remain scientific experiment risks.",
+    "FP32 coordinate, radius, weights, neighbor/stencil and rejection/protection decisions may change on other inputs; synthetic counts do not establish full-job equality.",
+    "Lower precision can change Float32 output pixels; experimental only, no adoption/release conclusion."
+  ],
+  "pending": [
+    "native combined build and R0 versus full24 complete exactness",
+    "whole-stage timing and resources closure",
+    "full20 R1/R2 scientific differences, masks/rejections/LN sample catalog and convergence/limit/failure audit",
+    "isolated standalone CUDA L1 branch-sensitivity characterization beyond completed end-to-end toy robust examples"
+  ]
+}

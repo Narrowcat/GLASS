@@ -1,0 +1,113 @@
+{
+  "run_id": "official-r21-no-m101-20261112-v1",
+  "task_counts": {
+    "succeeded": 50,
+    "partial": 9,
+    "failed": 1
+  },
+  "post_counts": {
+    "succeeded": 270,
+    "failed": 13
+  },
+  "expected_failed_posts": 9,
+  "unexpected_failed_posts": 4,
+  "calibration_counts": {
+    "succeeded": 369,
+    "failed": 2
+  },
+  "checks": {
+    "sixty_targets": true,
+    "all_targets_terminal": true,
+    "all_units_terminal": true,
+    "all_unit_cleanup_released": true,
+    "all_reference_retirement_released": true,
+    "alignment_terminal": true,
+    "alignment_release_present": true,
+    "disk_reservations_zero": true,
+    "all_paths_exist_and_sizes_match": true,
+    "current_products_match_successful_posts": true,
+    "all_products_engine_verified": true,
+    "health_complete_no_active_jobs": true,
+    "health_fresh": true,
+    "m101_not_submitted": true
+  },
+  "fits_path_count": 896,
+  "verification_scope": "filesystem metadata only; no source pixel reads, FITS pixel verification or data SHA performed",
+  "failures": [
+    {
+      "target": "M16",
+      "channel": "OIII",
+      "id": "q-1557fe7ec6b444adb9cf0f385b1a4612",
+      "processing_mode": "post_calibrated",
+      "frame_count": 39,
+      "failure_code": "runtime_shutdown_failed",
+      "error": "background frame-store operation failed; workspace retirement failed; storage ownership retained",
+      "producer_ids": [
+        "q-a384ad3530db401db5e55245ae73f72a"
+      ],
+      "service_job_id": "g20261115T033451Z-c7ccb8-be9c6d9a018d4ee4_1557fe7e"
+    },
+    {
+      "target": "C32",
+      "channel": "G",
+      "id": "q-45fdc6f8183d4c4497d5199930af17fe",
+      "processing_mode": "calibrate_only",
+      "frame_count": 17,
+      "failure_code": "processing_failed",
+      "error": "physical GPU capacity cannot fit a fixed arena",
+      "producer_ids": [],
+      "service_job_id": "g20261115T034247Z-49b7df-cb7ce0ceb678479c_45fdc6f8"
+    },
+    {
+      "target": "C32",
+      "channel": "G",
+      "id": "q-fc65e7fdf6c347bd9af2957f4607bce4",
+      "processing_mode": "post_calibrated",
+      "frame_count": 17,
+      "failure_code": "producer_failed",
+      "error": "该通道校准未完成",
+      "producer_ids": [
+        "q-45fdc6f8183d4c4497d5199930af17fe"
+      ],
+      "service_job_id": null
+    },
+    {
+      "target": "NGC5907",
+      "channel": "Ha",
+      "id": "q-a5482f0966f34722bbfb8aee8992c3c1",
+      "processing_mode": "calibrate_only",
+      "frame_count": 4,
+      "failure_code": "processing_failed",
+      "error": "physical GPU capacity cannot fit a fixed arena",
+      "producer_ids": [],
+      "service_job_id": "g20261115T035923Z-4554a3-d26104bfd60e4c08_a5482f09"
+    },
+    {
+      "target": "NGC5907",
+      "channel": "Ha",
+      "id": "q-f90c22954c544c1cb602de881eab04ef",
+      "processing_mode": "post_calibrated",
+      "frame_count": 9,
+      "failure_code": "processing_failed",
+      "error": "physical GPU capacity cannot fit a fixed arena",
+      "producer_ids": [
+        "q-8e69f67f12404241b9cf083959229f1c"
+      ],
+      "service_job_id": "g20261115T035949Z-727cb6-d26104bfd60e4c08_f90c2295"
+    },
+    {
+      "target": "NGC5907",
+      "channel": "Ha",
+      "id": "q-70bd6e34c37d4a2f9e39d6e147ca73e5",
+      "processing_mode": "post_calibrated",
+      "frame_count": 52,
+      "failure_code": "producer_failed",
+      "error": "该通道校准未完成",
+      "producer_ids": [
+        "q-a5482f0966f34722bbfb8aee8992c3c1",
+        "q-d459b9d8fa634ff7b44dced529f5f849"
+      ],
+      "service_job_id": null
+    }
+  ]
+}

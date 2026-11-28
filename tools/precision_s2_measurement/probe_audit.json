@@ -1,0 +1,120 @@
+{
+  "source_commit": "98ed9c19",
+  "baseline": "1abcee215f15edc2bb6ae0225bb6d34af20b8b15",
+  "actual_types": [
+    "double",
+    "glass_real::df64",
+    "float"
+  ],
+  "runtime_dispatch": "production selects each component; standalone explicitly instantiates each same production kernel type",
+  "flags": [
+    "CUDA13.2",
+    "sm_120",
+    "-O3",
+    "-std=c++17",
+    "--fmad=false"
+  ],
+  "gpu_scope": "root-granted serial 219-case probe; no timing/fullstage",
+  "summary": {
+    "cases": 219,
+    "actual_precisions": [
+      "fp64",
+      "df64",
+      "fp32"
+    ],
+    "fp64_bitwise": true,
+    "large_count_exact": true,
+    "mismatches": [
+      0,
+      668,
+      1126
+    ],
+    "max_abs": [
+      0,
+      5.093170329928398e-11,
+      0.0025552545048412867
+    ],
+    "max_relative_to_fp64_nonzero": [
+      0,
+      53.4,
+      2576980378.6
+    ],
+    "mrs_mask_flips": [
+      0,
+      0,
+      0
+    ],
+    "detector_convergence_flag_flips": [
+      0,
+      0,
+      0
+    ],
+    "actual_nonfinite": [
+      433,
+      433,
+      433
+    ],
+    "reference_nonfinite": [
+      433,
+      433,
+      433
+    ]
+  },
+  "math_truth": {
+    "scope": "27 vector input/center cases per mode; exact Fraction sum and squared-deviation of original Float32/Float64 inputs and original Double center",
+    "output": {
+      "fp64": {
+        "comparisons": 54,
+        "max_absolute": 4.581696133598712e-12,
+        "max_relative_nonzero": 2.064031185940741e-16,
+        "worst_relative": {
+          "case": 10,
+          "component": 0,
+          "actual": -8.068359375000004,
+          "exact_numerator": "-72673320549482513",
+          "exact_denominator": "9007199254740992",
+          "absolute_error": 1.6653345369377348e-15,
+          "reference_fp64": -8.068359375000004
+        }
+      },
+      "df64": {
+        "comparisons": 54,
+        "max_absolute": 5.551339943288269e-11,
+        "max_relative_nonzero": 2.2375993595975114e-15,
+        "worst_relative": {
+          "case": 87,
+          "component": 1,
+          "actual": 14746.554499379417,
+          "exact_numerator": "19142122150335136995723924800230444383",
+          "exact_denominator": "1298074214633706907132624082305024",
+          "absolute_error": 3.299688090408126e-11,
+          "reference_fp64": 14746.55449937945
+        }
+      },
+      "fp32": {
+        "comparisons": 54,
+        "max_absolute": 0.0025552545021933037,
+        "max_relative_nonzero": 1.0,
+        "worst_relative": {
+          "case": 171,
+          "component": 0,
+          "actual": 0,
+          "exact_numerator": "17",
+          "exact_denominator": "9007199254740992",
+          "absolute_error": 1.887379141862766e-15,
+          "reference_fp64": 1.887379141862766e-15
+        }
+      }
+    }
+  },
+  "files": {
+    "probe_values.jsonl": {
+      "bytes": 698067,
+      "sha256": "5226ba813ef64e746ef663023284a5f83e1c12e5e617922a9b933051bab9085a"
+    },
+    "preparation.json": {
+      "bytes": 2194,
+      "sha256": "b9de31ff325389e7a5f32030b35f0b777f32637229f3b74599058f4ef24f4e3c"
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "fp64": {
+    "arithmetic_checks": 26175,
+    "different": 0,
+    "max_abs": 0,
+    "max_rel": 0,
+    "nonfinite": 0,
+    "robust_cases": 10,
+    "begin_end_flips": 0,
+    "iteration_flips": 0,
+    "status_flips": 0
+  },
+  "df64": {
+    "arithmetic_checks": 26175,
+    "different": 13078,
+    "max_abs": 3.1086244689504383e-15,
+    "max_rel": 2.5037812866122977e-14,
+    "nonfinite": 0,
+    "robust_cases": 10,
+    "begin_end_flips": 0,
+    "iteration_flips": 0,
+    "status_flips": 0
+  },
+  "fp32": {
+    "arithmetic_checks": 26175,
+    "different": 18429,
+    "max_abs": 9.052728455749559e-08,
+    "max_rel": 7.199916716645472e-07,
+    "nonfinite": 0,
+    "robust_cases": 10,
+    "begin_end_flips": 0,
+    "iteration_flips": 0,
+    "status_flips": 0
+  }
+}

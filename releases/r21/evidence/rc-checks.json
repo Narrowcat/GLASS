@@ -1,0 +1,132 @@
+{
+  "verification_date": "2026-11-28",
+  "source": "fb520f1eedf047891c19cf0590b4f3b6ef9f708b",
+  "native_source": "bb67d09e80e6e2798f568f91e72f2b6c1dbddc8e",
+  "base_main": "efc0191f5c94d215674db5edc6f4e5c358df18c4",
+  "packaging": {
+    "checked_against_deployment_manifest": 4591,
+    "builds_compared": 2,
+    "zip_bytes": 91501889,
+    "zip_sha256": "0d9553b764194ab5d31e41765da14ca28d50265c8aa681cfccaa8b9c1e673974",
+    "candidate_files_excluding_manifest": 4593
+  },
+  "retained_R16_vs_R21": {
+    "n20": {
+      "scope": "six retained final arrays",
+      "array_count": 6,
+      "binary_differences": [],
+      "scientific_differences": [],
+      "measurement_count": 40,
+      "reference_ids": [
+        "F000074"
+      ],
+      "equal": true
+    },
+    "n200": {
+      "scope": "six retained final arrays",
+      "array_count": 6,
+      "binary_differences": [],
+      "scientific_differences": [],
+      "measurement_count": 400,
+      "reference_ids": [
+        "F000195"
+      ],
+      "equal": true
+    }
+  },
+  "cpu_tests": {
+    "files": [
+      "test_wbpp_independent_contract.py",
+      "test_wbpp_staged.py",
+      "test_wbpp_no_data_sha.py",
+      "test_wbpp_adaptive_batches.py",
+      "test_wbpp_adaptive_transfers.py",
+      "test_wbpp_rolling_measurements.py"
+    ],
+    "passed": 305,
+    "warnings": 1
+  },
+  "portable_cli": {
+    "help": true,
+    "schema": true,
+    "synthetic_calibrate_only": {
+      "state": "succeeded",
+      "input_frames": 1,
+      "calibrated_arrays": 1,
+      "backend": "cuda",
+      "precision": {
+        "requested": "all=fp64",
+        "actual": "lps=fp64,di=fp64,dark=fp64,ic_moments=fp64,psf_fixed=fp64,psf_sa=fp64,rcr=fp64,registration=fp64,ln=fp64,integration=fp64,detection=fp64,masters=fp64,warp=fp64,tps=fp64"
+      }
+    },
+    "r21_help_exit_code": 0,
+    "r21_missing_request_exit_code": 1
+  },
+  "full_budget_replay": {
+    "state": "interrupted",
+    "reason": "host restarted before engine produced a terminal result",
+    "causal_attribution": "unknown"
+  },
+  "bounded_20_light_replay": {
+    "input": "retained n20 fixture and historical absolute manual reference",
+    "precision": {
+      "requested": "all=fp64",
+      "actual": "lps=fp64,di=fp64,dark=fp64,ic_moments=fp64,psf_fixed=fp64,psf_sa=fp64,rcr=fp64,registration=fp64,ln=fp64,integration=fp64,detection=fp64,masters=fp64,warp=fp64,tps=fp64"
+    },
+    "gpu_budget_gib": 24,
+    "host_budget_gib": 6,
+    "backend": "cuda",
+    "state": "succeeded",
+    "cache_closed": true,
+    "comparison_to_retained_R16": {
+      "scope": "six retained final arrays",
+      "array_count": 6,
+      "binary_differences": [],
+      "scientific_differences": [],
+      "measurement_count": 40,
+      "reference_ids": [
+        "F000074"
+      ],
+      "equal": true
+    }
+  },
+  "native_source_build": {
+    "route": "bb67d09e incremental compile against the verified R20 objects",
+    "reused_objects": 42,
+    "new_objects": [
+      "wbpp_final_integration_kernels.cu.obj"
+    ],
+    "toolchain": {
+      "nvcc": "13.2.78",
+      "msvc_toolset": "14.44",
+      "python": "3.12.10",
+      "pybind11": "3.0.4"
+    },
+    "wbpp_extension_sha256": "72c9eea4766321c03a8dfb3b08a22593f186d26587867d0f2c7b76e639898781",
+    "original_extension_sha256": "e50f5e53ea96809210110718cc3e280f432b189443425479b7fc332f5fbb3428",
+    "full_clean_build_status": "CMake configured and compiled a subset of translation units. The separate full compile was discontinued after the release-path incremental link succeeded."
+  },
+  "relinked_20_light_replay": {
+    "state": "succeeded",
+    "backend": "cuda",
+    "precision": {
+      "requested": "all=fp64",
+      "actual": "lps=fp64,di=fp64,dark=fp64,ic_moments=fp64,psf_fixed=fp64,psf_sa=fp64,rcr=fp64,registration=fp64,ln=fp64,integration=fp64,detection=fp64,masters=fp64,warp=fp64,tps=fp64"
+    },
+    "cache_closed": true,
+    "gpu_budget_gib": 24,
+    "host_budget_gib": 6,
+    "comparison_to_pinned_20_light_replay": {
+      "scope": "all saved arrays",
+      "array_count": 60,
+      "binary_differences": [],
+      "scientific_differences": [],
+      "measurement_count": 40,
+      "reference_ids": [
+        "F000074"
+      ],
+      "equal": true
+    },
+    "archive_sha256": "ea2dbdc3c7fc016d9b1166d9667a48f97d5fb9c1aad8eaf8d54ec038aec8ea26"
+  }
+}

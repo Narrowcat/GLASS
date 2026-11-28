@@ -1,0 +1,40 @@
+{
+  "provenance": "Archived production validation records",
+  "inputs": [
+    {
+      "path": "outputs/r21_no_sha_20261112/final_audit.json",
+      "sha256": "bc03c6a13b901583cc22b22c47a3fc250246ef3e1f9df3f5048cf17a876d87f2"
+    },
+    {
+      "path": "outputs/r21_mixed20_20261112/comparison.json",
+      "sha256": "20e18b9108f68b05ca480f7599b19353468db766a205be36fe5fcc6ee10e4747"
+    },
+    {
+      "path": "outputs/r21_mixed20_20261112/spatial_difference.csv",
+      "sha256": "5643ae0c6acf76829bc976137de456811ec156857938c3e2594c4fba96b4cc24"
+    },
+    {
+      "path": "outputs/r21_health_monitor_20261114/final_audit_20261115.json",
+      "sha256": "b3cb7b709e0fd4f3221679ac667297fde65aa35845c078e9c4f76f932e5a4098"
+    },
+    {
+      "path": "outputs/r21_health_monitor_20261114/unexpected_failures_20261115T0342.json",
+      "sha256": "588ce1ca6fe467951b493863f2d982e65c5e6895561a0763ef80d74fd31a77d2"
+    },
+    {
+      "path": "outputs/r21_health_monitor_20261114/unexpected_ngc5907_ha_20261115T0359.json",
+      "sha256": "37f603d8bebe49ee2859f35bd2057379151bbb3d11502353057351d0c1c0d456"
+    },
+    {
+      "path": "outputs/r21_deployment_20261112/build.json",
+      "sha256": "3d5a52278f7a0c59ca566940ed19f7b314d3c1fc482a5345de7f654c54690ad2"
+    }
+  ],
+  "native_build_receipt_sha256": "6aa3dc52136210c4f9a27010c687c6ff679d4cf03e87c21fbe622b0bf5df5316",
+  "build_inputs": {
+    "base_archive": "GPUWBPP-sm120-staged-40e39607.zip",
+    "base_archive_sha256": "95641de24e0dd45ec7103a37dcd114e9664bc1f655ddab597d79d74af4dd939d",
+    "base_locator_on_build_host": "C:/GLASS-STAGED-20261017-r20/releases",
+    "wbpp_extension_in_production": "C:/GLASS-STAGED-20261017-r21/releases/GPUWBPP-sm120-staged-fb520f1e/runtime/Lib/site-packages/_glass_wbpp_native.cp312-win_amd64.pyd"
+  }
+}

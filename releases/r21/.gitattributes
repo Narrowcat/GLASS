@@ -1,0 +1,6 @@
+# Preserve the exact deployed launcher bytes, including their Windows newlines.
+*.cmd binary
+run-wbpp.py text eol=crlf
+native_build.json text eol=crlf
+README.txt text eol=crlf
+payload.lock.json text eol=lf

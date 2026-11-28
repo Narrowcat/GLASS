@@ -1,0 +1,71 @@
+{
+  "baseline_commit": "1abcee21",
+  "shared_precision_commit": "aaef6a75",
+  "local_shared_cherry_pick": "f15287fe",
+  "cpu": {
+    "cases": 8513,
+    "mismatches": 0,
+    "variant_smoke_cases": 128,
+    "gpu_launched": false,
+    "exit_code": 0,
+    "compiler": "MSVC /std:c++17 /O2 /fp:strict",
+    "notes": "CPU shim plus current-production extraction, not GPU arithmetic certification"
+  },
+  "cuda": {
+    "compiler": "CUDA 13.2",
+    "arch": "sm_120",
+    "flags": "-std=c++17 --fmad=false -Xptxas -v -Xcompiler /O2,/Zc:preprocessor,/utf-8",
+    "last_changed_tu_exit": 0,
+    "translation_units": {
+      "cpp/cuda/wbpp_final_integration_kernels.cu": {
+        "errors": 0
+      },
+      "cpp/cuda/wbpp_final_integration_expanded_kernels.cu": {
+        "errors": 0
+      },
+      "cpp/cuda/wbpp_masters_kernels.cu": {
+        "errors": 0
+      },
+      "cpp/cuda/wbpp_warp_kernels.cu": {
+        "errors": 0
+      },
+      "cpp/cuda/wbpp_parity_kernels.cu": {
+        "errors": 0
+      }
+    },
+    "spills": [
+      {
+        "file": "cpp/cuda/wbpp_final_integration_kernels.cu",
+        "properties": "ptxas info    : Function properties for _ZN3cub17_V_300200_SM_12006detail10radix_sort29DeviceRadixSortOnesweepKernelINS1_5radix10policy_hubIdNS0_8NullTypeEyE10Policy1000ELNS0_9SortOrderE0EdS6_yiiNS1_21identity_decomposer_tEEEvPT5_SC_PT3_PKSD_PT1_PKSH_PT2_PKSL_T4_iiT6_",
+        "allocation": "8 bytes stack frame, 8 bytes spill stores, 8 bytes spill loads",
+        "resource": "ptxas info    : Used 80 registers, used 1 barriers, 8 bytes cumulative stack size, 48128 bytes smem"
+      }
+    ],
+    "warnings": [
+      "C:\\Users\\ljs\\WORK\\astro\\gpuwbpp_precision_worktrees\\s7_integration\\cpp\\cuda\\wbpp_masters_kernels.cu(288): warning #221-D: floating-point value does not fit in required floating-point type",
+      "C:\\Program Files\\NVIDIA GPU Computing Toolkit\\CUDA\\v13.2\\bin/../include/cccl\\cub/device/dispatch/kernels/kernel_reduce.cuh(225): warning #1444-D: type \"thrust::_V_300200_SM_1200::plus<uint64_t>\" was declared deprecated (\"Use cuda::std::plus instead\")",
+      "C:\\Program Files\\NVIDIA GPU Computing Toolkit\\CUDA\\v13.2\\bin/../include/cccl\\cub/device/dispatch/kernels/kernel_reduce.cuh(238): warning #1444-D: type \"thrust::_V_300200_SM_1200::plus<uint64_t>\" was declared deprecated (\"Use cuda::std::plus instead\")",
+      "C:\\Program Files\\NVIDIA GPU Computing Toolkit\\CUDA\\v13.2\\bin/../include/cccl\\cub/device/dispatch/kernels/kernel_reduce.cuh(140): warning #1444-D: type \"thrust::_V_300200_SM_1200::plus<uint64_t>\" was declared deprecated (\"Use cuda::std::plus instead\")",
+      "C:\\Program Files\\NVIDIA GPU Computing Toolkit\\CUDA\\v13.2\\bin/../include/cccl\\cub/device/dispatch/kernels/kernel_reduce.cuh(153): warning #1444-D: type \"thrust::_V_300200_SM_1200::plus<uint64_t>\" was declared deprecated (\"Use cuda::std::plus instead\")",
+      "C:\\Program Files\\NVIDIA GPU Computing Toolkit\\CUDA\\v13.2\\bin/../include/cccl\\thrust/system/detail/sequential/reduce.h(48): warning #1444-D: type \"thrust::_V_300200_SM_1200::plus<uint64_t>\" was declared deprecated (\"Use cuda::std::plus instead\")"
+    ]
+  },
+  "source_sha256": {
+    "cpp/cuda/wbpp_final_integration_kernels.cu": "3f20a1feac953102096d6edda4a1fe9c9a67f266169f01050090c7431a9d928e",
+    "cpp/cuda/wbpp_final_integration_expanded_kernels.cu": "f072e684e6943727b38a1fa93327b2cae24a4fa7c9116bef2e0f2436ca9e2285",
+    "cpp/cuda/wbpp_masters_kernels.cu": "c6c3612e944b883d3d3a960b70c184c07559d23edda49002632103ab60c5933b",
+    "cpp/cuda/wbpp_warp_kernels.cu": "7525ef582a253dcd213561c7c1cf54c8917568ee006fa3849f60cad969f10ae7",
+    "cpp/include/wbpp_robust_rejection_device.cuh": "5ad40c17fe0ff46da20e5b0ef96a8545364f72b0e363af3f01fe07be9cc83f25",
+    "cpp/include/wbpp_rejection_device.cuh": "c3c1a312d3329488d4a623797548496407349f5220d01f2319bade2d43ee6392",
+    "cpp/cuda/wbpp_parity_kernels.cu": "b0b12a2ee542c99109598cb37acb891359a4f2be9c23ce4881266bfdf3d9cc0a"
+  },
+  "pending": [
+    "GPU FP64 bitwise A/B",
+    "reference_rows 16-lane reduction and synchronization on GPU",
+    "R0 full24 exact comparison",
+    "R1/R2 full original dataset runs",
+    "central 90 percent science comparisons, decision and iteration/failure counts",
+    "stage timings and resource closure"
+  ],
+  "streamed_master_rejection_component": "integration"
+}

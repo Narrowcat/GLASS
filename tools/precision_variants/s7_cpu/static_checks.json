@@ -1,0 +1,29 @@
+{
+  "cpp/cuda/wbpp_final_integration_kernels.cu": {
+    "launch_geometry_unchanged": true,
+    "public_signatures_unchanged": true,
+    "resource_calls_unchanged": true
+  },
+  "cpp/cuda/wbpp_final_integration_expanded_kernels.cu": {
+    "launch_geometry_unchanged": true,
+    "public_signatures_unchanged": true,
+    "resource_calls_unchanged": true
+  },
+  "cpp/cuda/wbpp_masters_kernels.cu": {
+    "launch_geometry_unchanged": true,
+    "public_signatures_unchanged": true,
+    "resource_calls_unchanged": true
+  },
+  "cpp/cuda/wbpp_warp_kernels.cu": {
+    "launch_geometry_unchanged": true,
+    "public_signatures_unchanged": true,
+    "resource_calls_unchanged": true
+  },
+  "cpp/cuda/wbpp_parity_kernels.cu": {
+    "launch_geometry_unchanged": true,
+    "public_signatures_unchanged": true,
+    "resource_calls_unchanged": true
+  },
+  "parity_unowned_functions_unchanged": true,
+  "rank_integer_paths_unchanged": true
+}

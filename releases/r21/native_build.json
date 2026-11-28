@@ -1,0 +1,7 @@
+{
+  "native_sha256": "e50f5e53ea96809210110718cc3e280f432b189443425479b7fc332f5fbb3428",
+  "source": "retained Sn native e50f5e53, identical to verified R21 benchmarks",
+  "architectures": [
+    "sm120"
+  ]
+}

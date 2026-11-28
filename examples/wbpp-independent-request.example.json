@@ -1,0 +1,16 @@
+{
+  "api_version": "1",
+  "input_root": "C:/astro/raw",
+  "output_dir": "C:/astro/results/independent-job-001",
+  "wbpp_parameters": {
+    "fitsCoordinateConvention": 1,
+    "pixelInterpolation": 4,
+    "autocrop": false,
+    "platesolve": false,
+    "minWeight": 0
+  },
+  "options": {
+    "tile_rows": 32,
+    "timeout_seconds": 7200
+  }
+}

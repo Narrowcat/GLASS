@@ -1,0 +1,148 @@
+name: Windows Release
+
+on:
+  push:
+    tags:
+      - "v0.1.0-windows*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-cpu:
+    name: Build CPU portable package
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install build tools
+        run: python -m pip install --upgrade pip build wheel
+
+      - name: Run smoke tests
+        run: |
+          python -m pip install -e .[dev,report]
+          python -m pytest -q tests/test_cli_smoke.py tests/test_synthetic_generator.py tests/test_cpu_calibration.py
+
+      - name: Build Python distributions
+        run: python -m build --wheel --sdist
+
+      - name: Build CPU portable Windows package
+        shell: pwsh
+        run: |
+          .\packaging\windows\build_portable.ps1 -Python python
+          $tag = "${{ github.ref_name }}"
+          if ([string]::IsNullOrWhiteSpace($tag) -or $tag -eq "main") {
+            $tag = "manual"
+          }
+          New-Item -ItemType Directory -Force release-out | Out-Null
+          Copy-Item -Path ".release\windows\GLASS-Portable-win64.zip" -Destination "release-out\GLASS-$tag-Portable-win64-cpu.zip" -Force
+          Copy-Item -Path "dist\glass_stack-*.whl" -Destination release-out -Force
+          Copy-Item -Path "dist\glass_stack-*.tar.gz" -Destination release-out -Force
+
+      - name: Upload CPU artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: glass-windows-cpu
+          path: release-out/*
+
+  build-cuda:
+    name: Build CUDA ${{ matrix.label }} portable package
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: cuda11
+            cuda: "11.8.0"
+            arch: "50;52;60;61;70;75;80;86"
+          - label: cuda12
+            cuda: "12.4.1"
+            arch: "75;80;86;89;90"
+          - label: cuda13
+            cuda: "13.0.2"
+            arch: "86;89;90;100;120"
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up MSVC developer environment
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Install CUDA Toolkit ${{ matrix.cuda }}
+        uses: Jimver/cuda-toolkit@v0.2.29
+        with:
+          cuda: ${{ matrix.cuda }}
+          method: network
+          log-file-suffix: windows-${{ matrix.label }}.txt
+
+      - name: Build CUDA portable Windows package
+        shell: pwsh
+        run: |
+          nvcc --version
+          .\packaging\windows\build_portable.ps1 `
+            -Python python `
+            -BuildCuda `
+            -StaticCudaRuntime `
+            -CudaArchitectures "${{ matrix.arch }}"
+          $native = Get-ChildItem ".release\windows\GLASS" -Filter "_glass_cuda_native*.pyd" -Recurse | Select-Object -First 1
+          if (-not $native) {
+            throw "native CUDA extension was not packaged"
+          }
+          $tag = "${{ github.ref_name }}"
+          if ([string]::IsNullOrWhiteSpace($tag) -or $tag -eq "main") {
+            $tag = "manual"
+          }
+          New-Item -ItemType Directory -Force release-out | Out-Null
+          Copy-Item -Path ".release\windows\GLASS-Portable-win64.zip" -Destination "release-out\GLASS-$tag-Portable-win64-${{ matrix.label }}.zip" -Force
+
+      - name: Upload CUDA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: glass-windows-${{ matrix.label }}
+          path: release-out/*
+
+  publish-release:
+    name: Publish GitHub Release
+    runs-on: windows-latest
+    needs:
+      - build-cpu
+      - build-cuda
+    if: startsWith(github.ref, 'refs/tags/')
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: GLASS ${{ github.ref_name }}
+          body_path: docs/releases/${{ github.ref_name }}.md
+          prerelease: true
+          files: |
+            dist/GLASS-${{ github.ref_name }}-Portable-win64-cpu.zip
+            dist/GLASS-${{ github.ref_name }}-Portable-win64-cuda11.zip
+            dist/GLASS-${{ github.ref_name }}-Portable-win64-cuda12.zip
+            dist/GLASS-${{ github.ref_name }}-Portable-win64-cuda13.zip
+            dist/glass_stack-*.whl
+            dist/glass_stack-*.tar.gz

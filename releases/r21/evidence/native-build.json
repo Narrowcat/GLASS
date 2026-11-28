@@ -1,0 +1,254 @@
+{
+  "baseline_commit": "40e39607223723a530dd321fd106e4ed3cb0c065",
+  "baseline_native_sha256": "6d8d41a1ca1136e8a7a5b746a6ed98dab8ecfb53e09e2566e1ddef807330ff34",
+  "objects": [
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\src\\wbpp_parity_bindings.cpp.obj",
+      "sha256": "80a7999c583c7f3c1e2c7bb2e6b0199b5a841e6c2f494b7284a7ce8ce44b80d5",
+      "bytes": 13684775
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\cuda\\wbpp_parity_kernels.cu.obj",
+      "sha256": "c9f912e18f8b883afabd9b22d1563d902e6f8470c9cfc76a3930e50f720305b9",
+      "bytes": 3105989
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\src\\wbpp_psf_bindings.cpp.obj",
+      "sha256": "1dfc7fa44abfadcf966d99d388d31ba62324e521c16ffd7f2e907feff4422b31",
+      "bytes": 24257585
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\cuda\\wbpp_psf_kernels.cu.obj",
+      "sha256": "1cdef3238657356dbed7d083a23edbe40e89213f167e71e8681669562439d5c0",
+      "bytes": 18887212
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\src\\wbpp_cosmetic_bindings.cpp.obj",
+      "sha256": "d8dcfbee7e12151c7d6bde87c7834c700bed004919f79d480c404d019590718d",
+      "bytes": 13994845
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\cuda\\wbpp_cosmetic_kernels.cu.obj",
+      "sha256": "8610da7752c3a12d81447a1f2e602751f8cb4e57477907c4427cd91477548b6e",
+      "bytes": 2859112
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\src\\wbpp_calibration_extensions_bindings.cpp.obj",
+      "sha256": "237804f3d55e0c41c6b41f08d14c40b81f059feb1d7ac1753bec056647bb4535",
+      "bytes": 12878335
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\cuda\\wbpp_calibration_extensions_kernels.cu.obj",
+      "sha256": "3c2b7b4df9ddb3f8f6587a40f7322878047f674b8acb719604fa61e8526f4b26",
+      "bytes": 5673454
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\src\\wbpp_dark_optimization_bindings.cpp.obj",
+      "sha256": "c63635f511ff86e5658f5fafd950ff7b8aa6112801dd07128ce529427207d0eb",
+      "bytes": 10782645
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\cuda\\wbpp_dark_optimization_kernels.cu.obj",
+      "sha256": "ea38f53de3b059fca7e19198d4f2fa28e96153cad19f6a321017ce4415878839",
+      "bytes": 6141774
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\src\\wbpp_cosmetic_template_bindings.cpp.obj",
+      "sha256": "a99be7a7538040305e6073e724f096695aff07c7b1bd107e42dd6519af1eeabf",
+      "bytes": 10354753
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\cuda\\wbpp_cosmetic_template_kernels.cu.obj",
+      "sha256": "d81b7b8d87bdbc6887d03fcbf656d03f2b00d0fe9fcad0d45cbf20d15d6d85c4",
+      "bytes": 2926289
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\src\\wbpp_linear_pattern_bindings.cpp.obj",
+      "sha256": "1ff3f5f44da432abbdec5b6e44a95ecdfeb4a3cdecc1acda20e59a1b6a31335b",
+      "bytes": 11869667
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\cuda\\wbpp_linear_pattern_kernels.cu.obj",
+      "sha256": "3cb45ac8d16380bbac971e7aa0d5565c4e1cc8fb2d0b67ef2d461d8115eb9e2a",
+      "bytes": 7354028
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\src\\wbpp_large_scale_rejection_bindings.cpp.obj",
+      "sha256": "d7c39e74fb2aa8dff7e6ab34062984c3777718e0ee80350910e18b5da65b54cc",
+      "bytes": 9239371
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\cuda\\wbpp_large_scale_rejection_kernels.cu.obj",
+      "sha256": "dcfcd624ea9cfcb375855592fb861e0266eba05482b3eeb0826e54ac2d4c8af2",
+      "bytes": 438159
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\src\\wbpp_drizzle_integration_bindings.cpp.obj",
+      "sha256": "04fbfdb45b7759867c70f2d161bf39cf1254512786ad51201f50b9b54a0c8819",
+      "bytes": 16338601
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\cuda\\wbpp_drizzle_integration_kernels.cu.obj",
+      "sha256": "b90da57f36f2eb3c945a0366ffafed2d5e3318774e5ee6af84e69f3c08a62e36",
+      "bytes": 5774281
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\src\\wbpp_fast_integration_bindings.cpp.obj",
+      "sha256": "15e9f5c163fe56f80709247e42ebbcc415f2231dc7ada36a813aea5155b07e5f",
+      "bytes": 13086852
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\cuda\\wbpp_fast_integration_kernels.cu.obj",
+      "sha256": "5a50ca86728314025417358f44c6ee153fd96f04602d70f2aa6aae72e5a10cb5",
+      "bytes": 4921968
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\src\\wbpp_fast_registration_bindings.cpp.obj",
+      "sha256": "ae035d7aea1a1d132fbdddf6155fd142434e784e650490e8d047c138346fefeb",
+      "bytes": 10605275
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\cuda\\wbpp_fast_registration_kernels.cu.obj",
+      "sha256": "6362a2dfb0845d74ebcc652f2273b0f3109efe604321e59da86686b71b9886d1",
+      "bytes": 8374455
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\src\\wbpp_ln_estimator_bindings.cpp.obj",
+      "sha256": "19ecb872e799a7a9506d07ef25b12a7e587869bf66948ff83b26bd3224050b70",
+      "bytes": 15321763
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\cuda\\wbpp_ln_estimator_kernels.cu.obj",
+      "sha256": "06e73c7f59bfc798c84dbe8a96c54c67d817cb2f32ba1cb38964044a1dc7abea",
+      "bytes": 17147836
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\src\\wbpp_star_detector_bindings.cpp.obj",
+      "sha256": "560c6fb2d230942652c5fd22d1a0b6c41e40d2ec12f542ca49daa6f8d78fabc4",
+      "bytes": 9983643
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\cuda\\wbpp_star_detector_kernels.cu.obj",
+      "sha256": "607580a15fc8cca8fb06acf2847ea34765dd69c10390c12509f26399a5d037b5",
+      "bytes": 12103500
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\src\\wbpp_masters_bindings.cpp.obj",
+      "sha256": "7ce0242528b9d17d85ebee9740b26fa7e89d476bae3ef4456b4a31a3b5fe33bf",
+      "bytes": 14040402
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\cuda\\wbpp_masters_kernels.cu.obj",
+      "sha256": "02c781d2652dd2771f5fcd14c0f65d3ba73f9b91900f14d1a5d48550a1f7cff2",
+      "bytes": 4044444
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\src\\wbpp_registration_bindings.cpp.obj",
+      "sha256": "1af2ff20369fa32e02c7732c960f03455e4a3bb1e14c2d332f5b4bc5c43a6118",
+      "bytes": 14696181
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\cuda\\wbpp_registration_kernels.cu.obj",
+      "sha256": "4d14f9939e13617bacb0a6f7d4d99c092624b8d0c37b2267a6f1d63bad189f35",
+      "bytes": 15587871
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\src\\wbpp_warp_bindings.cpp.obj",
+      "sha256": "e053b6eb5f6fcba5fde8218f75f91f743a5c156c51619117e61072a9a0b4d862",
+      "bytes": 15959096
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\cuda\\wbpp_warp_kernels.cu.obj",
+      "sha256": "a17d37ef74fa691764fa942a01b14ed462de9dc7161c48ad10bc16021c8f6c10",
+      "bytes": 5516197
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\src\\wbpp_warp_grid_bindings.cpp.obj",
+      "sha256": "c53f0c351e6629b86a50a40b1a281abc50036fa6329e8c79ad2bb910715b4fd9",
+      "bytes": 12311113
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\cuda\\wbpp_warp_grid_kernels.cu.obj",
+      "sha256": "c14c1caa7eae373292a9875870f51865c6afd14b8b99fe6ce5c92bb1e08f2cf3",
+      "bytes": 136872
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\src\\wbpp_final_integration_bindings.cpp.obj",
+      "sha256": "7e17869e04e9dd92a51902623644fd3b0cdb8242c9d9df7b87ad6be078e94b21",
+      "bytes": 12445925
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\cuda\\wbpp_final_integration_kernels.cu.obj",
+      "sha256": "d83dee4455d78ac21f0052e9dd5241e8b0a02038fa04728b3a587270d236b6e3",
+      "bytes": 9212060
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\src\\wbpp_final_integration_expanded_bindings.cpp.obj",
+      "sha256": "7fc89b5b0180ab8ef9e59445f7a886cea6e9898b7b6727274a64f94acdd6325d",
+      "bytes": 18934084
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\src\\wbpp_final_input_cache.cpp.obj",
+      "sha256": "71f2afb08b35fe0e9a479eb0010880c41696f3cfbc019d3d5002130d49472dca",
+      "bytes": 10575448
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\src\\wbpp_device_tensor.cpp.obj",
+      "sha256": "1741dd6f95c904babc5d4581f3ff3ffefe3aea5b1b471e9ce5d5c0dd2e36b8c7",
+      "bytes": 11760185
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\src\\wbpp_measurement_workspace.cpp.obj",
+      "sha256": "ce8ab644a35c75774a5610e04abe294830a86e8f94cc361d89170c589d9a353e",
+      "bytes": 1242542
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\cuda\\wbpp_final_integration_expanded_kernels.cu.obj",
+      "sha256": "502b9410c3e86222e9066ae695cdaa4e71775452c79f6c93d7982c3fbe6d8149",
+      "bytes": 980362
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\src\\wbpp_measurement_bindings.cpp.obj",
+      "sha256": "297a524944430cf383e03427177d4b0b9d744577cae155fe0e444e2451032554",
+      "bytes": 17327882
+    },
+    {
+      "name": "CMakeFiles\\_glass_wbpp_native.dir\\cpp\\cuda\\wbpp_measurement_kernels.cu.obj",
+      "sha256": "57e0de4fd3b888d3bdbffbd2f05edae82dcf1997bf4e9ea50cf2c94e67b71fa2",
+      "bytes": 17285687
+    }
+  ],
+  "source_sha256": {
+    "cpp\\cuda\\wbpp_final_integration_kernels.cu": "920e1cbb2d8a7e6e433a4315f26ee2b9b720afeb1289fd80825e102bc80b7f07",
+    "cpp\\include\\wbpp_sorted_distance_rank.hpp": "004c19dbcddda154558c0d11bfa813e431ca68761b56e520079c4d6e04efe2e4"
+  },
+  "candidate_native_sha256": "e50f5e53ea96809210110718cc3e280f432b189443425479b7fc332f5fbb3428",
+  "rank_probe": {
+    "populations": 1360,
+    "exact_rank_checks": 84000,
+    "mismatches": 0
+  },
+  "original_compile": {
+    "cuda_toolkit": "13.2",
+    "nvcc_version": "13.2.78",
+    "cmake_generator": "Ninja",
+    "type": "Release",
+    "runtime": "Shared",
+    "architecture_flags": [
+      "89-real",
+      "120-real",
+      "120-virtual"
+    ],
+    "cuda_flags": [
+      "--threads=1",
+      "--fmad=false",
+      "--default-stream=per-thread",
+      "--allow-unsupported-compiler"
+    ],
+    "defines": [
+      "CUDA_API_PER_THREAD_DEFAULT_STREAM=1",
+      "GLASS_WBPP_PER_THREAD_COMPUTE=1"
+    ],
+    "target": "_glass_wbpp_native"
+  }
+}

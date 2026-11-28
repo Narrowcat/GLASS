@@ -1,0 +1,29 @@
+S9 independent scalar-vs-block witness (f013d15b baseline)
+
+On Windows with the existing MSVC 14.44 toolchain and CUDA 13.2:
+  python tests/cuda/build_registration_s9.py --output C:/claude_fp_research/assist
+  C:/claude_fp_research/assist/fuzz.exe fuzz C:/claude_fp_research/assist/fuzz_results.json
+
+The build writes fuzz.exe with test-only route counters, and bench.exe without
+route counters. Both use sm_120, --fmad=false, per-thread default stream and
+MSVC /fp:strict. Scalar originals and the original quicksort are copied into
+registration_s9_fuzz.cu; the block candidates come from production headers.
+Each operator tests 12000 seeded inputs and compares all requested output
+bit patterns, untouched tails and additional scratch/node arrays.
+
+Before timing, inspect nvidia-smi and wait for any other full20/timed GPU job.
+Then run:
+  C:/claude_fp_research/assist/bench.exe bench C:/claude_fp_research/assist/bench_results.json
+
+Timing uses the median of 51 CUDA-event samples after five warmups. Count
+preparation happens outside the event interval. Representative filter counts
+2256/3715/5061 and final normalized knot counts 1037..3997 come from the
+existing F23/F34/F29 replay. Timing inputs are synthetic at those sizes.
+No full20 claim is inferred from these kernel samples.
+
+The exact existing driver for the native three-frame gate is:
+C:/wbpp195_benchmark_20261008/official20_algorithm_v1/operator_parity_v1/replay_registration_full24_breakdown_v1.py
+Invoke it with an immutable --build JSON and an absolute --output path under
+C:/claude_fp_research/assist, --cohort --frontend, and optionally --profile.
+Do not write its default benchmark directory. Compare the two replay NPZ
+models, pairs, complete iteration audits and grid hashes.

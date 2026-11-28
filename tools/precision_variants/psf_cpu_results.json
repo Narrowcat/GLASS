@@ -1,0 +1,191 @@
+{
+  "gpu_executed": false,
+  "synthetic": true,
+  "double_comparisons": 288922,
+  "double_bit_mismatches": 0,
+  "fp64": {
+    "max_parameter_abs_diff": 0,
+    "failed_fits": 0,
+    "evaluations": 41,
+    "iterations": 33
+  },
+  "df64": {
+    "max_parameter_abs_diff": 7.019887449111195e-11,
+    "failed_fits": 0,
+    "evaluations": 41,
+    "iterations": 33
+  },
+  "fp32": {
+    "max_parameter_abs_diff": 4.725767556168492e-07,
+    "failed_fits": 0,
+    "evaluations": 75,
+    "iterations": 49
+  },
+  "state_bytes": {
+    "prepared64_fp64": 6728,
+    "prepared64_fp32": 4616,
+    "legacy64_fp64": 6624,
+    "legacy64_fp32": 4560,
+    "circular256_fp64": 13240,
+    "circular256_fp32": 7080
+  },
+  "frozen_ref": "1abcee21",
+  "cpu_method": "MSVC /O2 /fp:strict; host std::fma CUDA arithmetic substitutes",
+  "double_state_layouts_match_frozen": true,
+  "source_sha256_utf8_lf": {
+    "cpp/cuda/wbpp_psf_kernels.cu": "8e67e5793568d3e3e86c5cc79ead5fcdc9f849d528964831c0d36d0bf499c30f",
+    "cpp/include/wbpp_psf_cooperative.cuh": "54dc7e3536189e4b3746cd23c24f118d595fe2e808d7145bcfc3535c2490924f",
+    "cpp/include/wbpp_psf_cooperative_legacy.cuh": "fbf9cace845ac8587bdf3921b768fb0cfb3ac2c6537afea5244239e8a510fb95",
+    "cpp/include/wbpp_psf_circular_cooperative.cuh": "c8782534defe6a2a6f78a50197da36dc0b3986219a524ee7c643ec792333d4ca",
+    "cpp/include/wbpp_psf_sa.cuh": "534574ccbda666c5b7c00326ab8eed508a214d8fa05e9e0e95bb8711a125a21c",
+    "cpp/include/wbpp_psf_variable.cuh": "3951628956cba304d8343dcbb2dc174bf1118e0b1ee80fe04408b31e3596ecd4",
+    "cpp/include/wbpp_real.cuh": "e0dfae3c28b903b61472c7f179f32d00408e1c5e4117ffbba591812138d361a9"
+  },
+  "isolated_final_ptx_compile": {
+    "command": [
+      "C:\\Program Files\\NVIDIA GPU Computing Toolkit\\CUDA\\v13.2\\bin\\nvcc.exe",
+      "-std=c++17",
+      "-arch=sm_120",
+      "--fmad=false",
+      "-Xcompiler=/O2,/MD,/Zc:preprocessor,/utf-8",
+      "-Xptxas=-v",
+      "-I",
+      "C:\\Users\\ljs\\WORK\\astro\\gpuwbpp_precision_worktrees\\s3_psf\\cpp\\include",
+      "--ptx",
+      "C:\\Users\\ljs\\WORK\\astro\\gpuwbpp_precision_worktrees\\s3_psf\\cpp\\cuda\\wbpp_psf_kernels.cu",
+      "-o",
+      "C:\\Users\\ljs\\WORK\\astro\\gpuwbpp_precision_worktrees\\s3_psf\\build\\precision_s3_cuda\\wbpp_psf_kernels.ptx"
+    ],
+    "returncode": 0,
+    "gpu_executed": false
+  },
+  "isolated_initial_object_compile": {
+    "command": [
+      "C:\\Program Files\\NVIDIA GPU Computing Toolkit\\CUDA\\v13.2\\bin\\nvcc.exe",
+      "-std=c++17",
+      "-arch=sm_120",
+      "--fmad=false",
+      "-Xcompiler=/MD",
+      "-Xptxas=-v",
+      "-I",
+      "C:\\Users\\ljs\\WORK\\astro\\gpuwbpp_precision_worktrees\\s3_psf\\cpp\\include",
+      "-c",
+      "C:\\Users\\ljs\\WORK\\astro\\gpuwbpp_precision_worktrees\\s3_psf\\cpp\\cuda\\wbpp_psf_kernels.cu",
+      "-o",
+      "C:\\Users\\ljs\\WORK\\astro\\gpuwbpp_precision_worktrees\\s3_psf\\.precision_s3_build\\wbpp_psf_kernels.obj"
+    ],
+    "returncode": 0,
+    "gpu_executed": false
+  },
+  "object_resource_scope": "Initial object predates final typed output-loop coordinate cleanup and preserving Double native shared-entry/barrier schedule; final current source PTX compile passed. Definitive production resources await root native build.",
+  "provisional_cooperative_resources": [
+    {
+      "symbol": "_ZN52_GLOBAL__N__1380b8b9_19_wbpp_psf_kernels_cu_585e341c20cooperative_circular13sa_fit_cohortIfEEvPK14WbppSaPsfFramePK13WbppSaPsfTaskiPiPdid",
+      "stack_bytes": 360,
+      "spill_store_bytes": 0,
+      "spill_load_bytes": 0,
+      "registers": 98
+    },
+    {
+      "symbol": "_ZN52_GLOBAL__N__1380b8b9_19_wbpp_psf_kernels_cu_585e341c20cooperative_circular13sa_fit_cohortIN10glass_real4df64EEEvPK14WbppSaPsfFramePK13WbppSaPsfTaskiPiPdid",
+      "stack_bytes": 360,
+      "spill_store_bytes": 0,
+      "spill_load_bytes": 0,
+      "registers": 102
+    },
+    {
+      "symbol": "_ZN52_GLOBAL__N__1380b8b9_19_wbpp_psf_kernels_cu_585e341c20cooperative_circular13sa_fit_cohortIdEEvPK14WbppSaPsfFramePK13WbppSaPsfTaskiPiPdid",
+      "stack_bytes": 360,
+      "spill_store_bytes": 0,
+      "spill_load_bytes": 0,
+      "registers": 98
+    },
+    {
+      "symbol": "_ZN52_GLOBAL__N__1380b8b9_19_wbpp_psf_kernels_cu_585e341c17cooperative_fixed10fit_cohortIfEEvPK17WbppFixedPsfFramePK13WbppSaPsfTaskiPiPdiibdddddb",
+      "stack_bytes": 688,
+      "spill_store_bytes": 0,
+      "spill_load_bytes": 0,
+      "registers": 146
+    },
+    {
+      "symbol": "_ZN52_GLOBAL__N__1380b8b9_19_wbpp_psf_kernels_cu_585e341c17cooperative_fixed10fit_cohortIN10glass_real4df64EEEvPK17WbppFixedPsfFramePK13WbppSaPsfTaskiPiPdiibdddddb",
+      "stack_bytes": 688,
+      "spill_store_bytes": 0,
+      "spill_load_bytes": 0,
+      "registers": 144
+    },
+    {
+      "symbol": "_ZN52_GLOBAL__N__1380b8b9_19_wbpp_psf_kernels_cu_585e341c17cooperative_fixed11fit_catalogIfEEvPKfiiPKdiPdS6_iibdddddb",
+      "stack_bytes": 688,
+      "spill_store_bytes": 0,
+      "spill_load_bytes": 0,
+      "registers": 164
+    },
+    {
+      "symbol": "_ZN52_GLOBAL__N__1380b8b9_19_wbpp_psf_kernels_cu_585e341c17cooperative_fixed11fit_catalogIN10glass_real4df64EEEvPKfiiPKdiPdS8_iibdddddb",
+      "stack_bytes": 688,
+      "spill_store_bytes": 0,
+      "spill_load_bytes": 0,
+      "registers": 146
+    },
+    {
+      "symbol": "_ZN52_GLOBAL__N__1380b8b9_19_wbpp_psf_kernels_cu_585e341c17cooperative_fixed10fit_cohortIdEEvPK17WbppFixedPsfFramePK13WbppSaPsfTaskiPiPdiibdddddb",
+      "stack_bytes": 688,
+      "spill_store_bytes": 0,
+      "spill_load_bytes": 0,
+      "registers": 150
+    },
+    {
+      "symbol": "_ZN52_GLOBAL__N__1380b8b9_19_wbpp_psf_kernels_cu_585e341c17cooperative_fixed11fit_catalogIdEEvPKfiiPKdiPdS6_iibdddddb",
+      "stack_bytes": 688,
+      "spill_store_bytes": 0,
+      "spill_load_bytes": 0,
+      "registers": 152
+    },
+    {
+      "symbol": "_ZN52_GLOBAL__N__1380b8b9_19_wbpp_psf_kernels_cu_585e341c24cooperative_fixed_legacy10fit_cohortIfEEvPK17WbppFixedPsfFramePK13WbppSaPsfTaskiPiPdiibdddddb",
+      "stack_bytes": 688,
+      "spill_store_bytes": 0,
+      "spill_load_bytes": 0,
+      "registers": 144
+    },
+    {
+      "symbol": "_ZN52_GLOBAL__N__1380b8b9_19_wbpp_psf_kernels_cu_585e341c24cooperative_fixed_legacy10fit_cohortIN10glass_real4df64EEEvPK17WbppFixedPsfFramePK13WbppSaPsfTaskiPiPdiibdddddb",
+      "stack_bytes": 688,
+      "spill_store_bytes": 0,
+      "spill_load_bytes": 0,
+      "registers": 142
+    },
+    {
+      "symbol": "_ZN52_GLOBAL__N__1380b8b9_19_wbpp_psf_kernels_cu_585e341c24cooperative_fixed_legacy11fit_catalogIfEEvPKfiiPKdiPdS6_iibdddddb",
+      "stack_bytes": 688,
+      "spill_store_bytes": 0,
+      "spill_load_bytes": 0,
+      "registers": 162
+    },
+    {
+      "symbol": "_ZN52_GLOBAL__N__1380b8b9_19_wbpp_psf_kernels_cu_585e341c24cooperative_fixed_legacy11fit_catalogIN10glass_real4df64EEEvPKfiiPKdiPdS8_iibdddddb",
+      "stack_bytes": 688,
+      "spill_store_bytes": 0,
+      "spill_load_bytes": 0,
+      "registers": 144
+    },
+    {
+      "symbol": "_ZN52_GLOBAL__N__1380b8b9_19_wbpp_psf_kernels_cu_585e341c24cooperative_fixed_legacy10fit_cohortIdEEvPK17WbppFixedPsfFramePK13WbppSaPsfTaskiPiPdiibdddddb",
+      "stack_bytes": 688,
+      "spill_store_bytes": 0,
+      "spill_load_bytes": 0,
+      "registers": 148
+    },
+    {
+      "symbol": "_ZN52_GLOBAL__N__1380b8b9_19_wbpp_psf_kernels_cu_585e341c24cooperative_fixed_legacy11fit_catalogIdEEvPKfiiPKdiPdS6_iibdddddb",
+      "stack_bytes": 688,
+      "spill_store_bytes": 0,
+      "spill_load_bytes": 0,
+      "registers": 162
+    }
+  ],
+  "cooperative_host_barrier_comparisons": 8487,
+  "cooperative_bit_mismatches": 0,
+  "cooperative_cpu_method": "Extracted CUDA pixel/residual/normal evaluators;64/256 std::thread lanes,std::barrier;all three Real types compared with scalar arithmetic"
+}

@@ -1,0 +1,1282 @@
+[
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN30measurement_rcr_lut_experiment5probeE25WbppMeasurementRcrLutViewiPdS1_",
+    "registers": 26,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN30measurement_rcr_lut_experiment8generateEPdPKyi",
+    "registers": 27,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN19glass_ln_multiscale8ratios_rIfEEvPKfS2_S2_S2_PKhS4_Pdi",
+    "registers": 16,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN19glass_ln_multiscale8ratios_rIN10glass_real4df64EEEvPKfS4_S4_S4_PKhS6_Pdi",
+    "registers": 23,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN19glass_ln_multiscale27cooperative_robust_kernel_rIfEEvPKddPdS3_S3_S3_PyPNS_16CooperativeStateE",
+    "registers": 48,
+    "stack": 256,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN19glass_ln_multiscale27cooperative_robust_kernel_rIN10glass_real4df64EEEvPKddPdS5_S5_S5_PyPNS_16CooperativeStateE",
+    "registers": 48,
+    "stack": 512,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN19glass_ln_multiscale9rescale_rIfEEvPfPKfi",
+    "registers": 14,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN19glass_ln_multiscale9rescale_rIN10glass_real4df64EEEvPfPKfi",
+    "registers": 23,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN19glass_ln_multiscale25cooperative_robust_kernelEPKddPdS2_S2_S2_PyPNS_16CooperativeStateE",
+    "registers": 56,
+    "stack": 512,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN19glass_ln_multiscale22cooperative_initializeEPNS_16CooperativeStateEi",
+    "registers": 8,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN19glass_ln_multiscale6ratiosEPKfS1_S1_S1_PKhS3_Pdi",
+    "registers": 26,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN19glass_ln_multiscale13clear_invalidEPKfPhi",
+    "registers": 8,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN19glass_ln_multiscale12opening_passEPKhPhiib",
+    "registers": 16,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN19glass_ln_multiscale9thresholdEPKfS1_Phifb",
+    "registers": 12,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN19glass_ln_multiscale7rescaleEPfPKfi",
+    "registers": 16,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN19glass_ln_multiscale15capture_extremaEPKfS1_Pf",
+    "registers": 10,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN19glass_ln_multiscale8truncateEPfi",
+    "registers": 8,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN19glass_ln_multiscale10differenceEPKfS1_Pfi",
+    "registers": 12,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26425measurement_rcr_precision13kernel_batch3IfEEvPK27WbppMeasurementRcrBatchTask25WbppMeasurementRcrLutView",
+    "registers": 72,
+    "stack": 256,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26425measurement_rcr_precision13kernel_batch3IN10glass_real4df64EEEvPK27WbppMeasurementRcrBatchTask25WbppMeasurementRcrLutView",
+    "registers": 78,
+    "stack": 512,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26425measurement_rcr_precision6kernelIfEEvPKdidiPdPhP19GlassLNRobustResultPiS8_",
+    "registers": 64,
+    "stack": 256,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26425measurement_rcr_precision6kernelIN10glass_real4df64EEEvPKdidiPdPhP19GlassLNRobustResultPiSA_",
+    "registers": 72,
+    "stack": 512,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26425measurement_rcr_precision13serial_kernelIfEEvPKdidiPdP19GlassLNRobustResult",
+    "registers": 80,
+    "stack": 256,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26425measurement_rcr_precision13serial_kernelIN10glass_real4df64EEEvPKdidiPdP19GlassLNRobustResult",
+    "registers": 168,
+    "stack": 512,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26427measurement_rcr_cooperative13kernel_batch3EPK27WbppMeasurementRcrBatchTask25WbppMeasurementRcrLutView",
+    "registers": 86,
+    "stack": 512,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26427measurement_rcr_cooperative6kernelEPKdidiPdPhP19GlassLNRobustResultPiS7_",
+    "registers": 80,
+    "stack": 512,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26422apply_process_kernel_rIfEEvPKfPfS2_S2_iiiidb",
+    "registers": 40,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26422apply_process_kernel_rIN10glass_real4df64EEEvPKfPfS4_S4_iiiidb",
+    "registers": 48,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26415reject_target_rIfEEvPfPKdS3_PKhPhif",
+    "registers": 12,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26415reject_target_rIN10glass_real4df64EEEvPfPKdS5_PKhPhif",
+    "registers": 18,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26419protect_reference_rIfEEvPKfS2_PKdPhif",
+    "registers": 12,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26419protect_reference_rIN10glass_real4df64EEEvPKfS4_PKdPhif",
+    "registers": 18,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26418reference_reject_rIfEEvPfPKfPKdS5_S5_S5_Phiff",
+    "registers": 16,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26418reference_reject_rIN10glass_real4df64EEEvPfPKfPKdS7_S7_S7_Phiff",
+    "registers": 20,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26419interpolate_zeros_rIfEEvPfiiPKdiPd",
+    "registers": 40,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26419interpolate_zeros_rIN10glass_real4df64EEEvPfiiPKdiPd",
+    "registers": 44,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26412pad_grid_y_rIfEEvPdii",
+    "registers": 33,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26412pad_grid_y_rIN10glass_real4df64EEEvPdii",
+    "registers": 40,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26412pad_grid_x_rIfEEvPdii",
+    "registers": 20,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26412pad_grid_x_rIN10glass_real4df64EEEvPdii",
+    "registers": 32,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26414shepard_grid_rIfEEvPKdS2_iiiiiiiPd",
+    "registers": 40,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26414shepard_grid_rIN10glass_real4df64EEEvPKdS4_iiiiiiiPd",
+    "registers": 56,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26419sampling_geometry_rIfEEvPdiS1_",
+    "registers": 38,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26419sampling_geometry_rIN10glass_real4df64EEEvPdiS3_",
+    "registers": 30,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26431sampling_geometry_cooperative_rIfEEvPKdiPd",
+    "registers": 39,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26431sampling_geometry_cooperative_rIN10glass_real4df64EEEvPKdiPd",
+    "registers": 34,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26416sampling_nodes_rIfEEvPKfiiiiiPfPd",
+    "registers": 34,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26416sampling_nodes_rIN10glass_real4df64EEEvPKfiiiiiPfPd",
+    "registers": 34,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26416model_vertical_rIfEEvPKdS2_iiiifPfS3_",
+    "registers": 33,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26416model_vertical_rIN10glass_real4df64EEEvPKdS4_iiiifPfS5_",
+    "registers": 37,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26418model_horizontal_rIfEEvPKfS2_iiiifbPdS3_",
+    "registers": 31,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26418model_horizontal_rIN10glass_real4df64EEEvPKfS4_iiiifbPdS5_",
+    "registers": 38,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26415robust_kernel_rIfEEvPKdidiPdP19GlassLNRobustResult",
+    "registers": 80,
+    "stack": 256,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26415robust_kernel_rIN10glass_real4df64EEEvPKdidiPdP19GlassLNRobustResult",
+    "registers": 168,
+    "stack": 512,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26421wavelet_noise_scale_rIfEEvPd",
+    "registers": 10,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26421wavelet_noise_scale_rIN10glass_real4df64EEEvPd",
+    "registers": 14,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26420apply_process_kernelEPKfPfS1_S1_iiiidb",
+    "registers": 64,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26413reject_targetEPfPKdS2_PKhPhif",
+    "registers": 15,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26417protect_referenceEPKfS1_PKdPhif",
+    "registers": 14,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26416reference_rejectEPfPKfPKdS4_S4_S4_Phiff",
+    "registers": 19,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26415ln_noise_detailEPKfS1_Pfi",
+    "registers": 12,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26416ln_noise_weightsEPf",
+    "registers": 16,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26419wavelet_noise_scaleEPd",
+    "registers": 10,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26417interpolate_zerosEPfiiPKdiPd",
+    "registers": 40,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26410pad_grid_yEPdii",
+    "registers": 32,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26410pad_grid_xEPdii",
+    "registers": 16,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26412shepard_gridEPKdS1_iiiiiiiPd",
+    "registers": 50,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26429sampling_geometry_cooperativeEPKdiPd",
+    "registers": 37,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26417sampling_geometryEPdiS0_",
+    "registers": 38,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26414sampling_nodesEPKfiiiiiPfPd",
+    "registers": 34,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a2648clippingEPfPhidf",
+    "registers": 12,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26414model_verticalEPKdS1_iiiifPfS2_",
+    "registers": 48,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26416model_horizontalEPKfS1_iiiifbPdS2_",
+    "registers": 46,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26412match_kernelEPKdiS1_idbPKiPiPd",
+    "registers": 40,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26419matching_leaf_ranksEPKdiiPiS2_S2_PNS_9MatchCellE",
+    "registers": 48,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26413robust_kernelEPKdidiPdP19GlassLNRobustResult",
+    "registers": 148,
+    "stack": 512,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN19glass_ln_background6detail13keys_kernel_rIfEEvPKfPfiiiii",
+    "registers": 40,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN19glass_ln_background6detail13keys_kernel_rIN10glass_real4df64EEEvPKfPfiiiii",
+    "registers": 56,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN19glass_ln_background6detail17mitchell_kernel_rIfEEvPKfPfiiiiii",
+    "registers": 36,
+    "stack": 688,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN19glass_ln_background6detail17mitchell_kernel_rIN10glass_real4df64EEEvPKfPfiiiiii",
+    "registers": 49,
+    "stack": 1368,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN19glass_ln_background6detail24multiway_median_kernel_rIfEEvPKfPfiiii",
+    "registers": 28,
+    "stack": 328,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN19glass_ln_background6detail24multiway_median_kernel_rIN10glass_real4df64EEEvPKfPfiiii",
+    "registers": 28,
+    "stack": 328,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN19glass_ln_background6detail17bilinear_kernel_rIfEEvPKfPfiiiii",
+    "registers": 26,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN19glass_ln_background6detail17bilinear_kernel_rIN10glass_real4df64EEEvPKfPfiiiii",
+    "registers": 32,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN19glass_ln_background6detail16nearest_kernel_rIfEEvPKfPfiiiii",
+    "registers": 22,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN19glass_ln_background6detail16nearest_kernel_rIN10glass_real4df64EEEvPKfPfiiiii",
+    "registers": 25,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN19glass_ln_background6detail20gaussian_pass_kernelEPKfPfiiiS2_ib",
+    "registers": 33,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN19glass_ln_background6detail27gaussian_matrix_pass_kernelEPKfPfiiiS2_ii",
+    "registers": 34,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN19glass_ln_background6detail22gaussian_matrix_kernelEPffi",
+    "registers": 44,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN19glass_ln_background6detail23gaussian_weights_kernelEPfS1_fi",
+    "registers": 35,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN19glass_ln_background6detail11keys_kernelEPKfPfiiiii",
+    "registers": 61,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN19glass_ln_background6detail15mitchell_kernelEPKfPfiiiiii",
+    "registers": 56,
+    "stack": 1368,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN19glass_ln_background6detail22multiway_median_kernelEPKfPfiiii",
+    "registers": 28,
+    "stack": 328,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN19glass_ln_background6detail15bilinear_kernelEPKfPfiiiii",
+    "registers": 32,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN19glass_ln_background6detail14nearest_kernelEPKfPfiiiii",
+    "registers": 31,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN3cub17_V_300200_SM_12006detail10radix_sort29DeviceRadixSortOnesweepKernelINS1_5radix10policy_hubIfNS0_8NullTypeEyE10Policy1000ELNS0_9SortOrderE0EfS6_yiiNS1_21identity_decomposer_tEEEvPT5_SC_PT3_PKSD_PT1_PKSH_PT2_PKSL_T4_iiT6_",
+    "registers": 72,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN3cub17_V_300200_SM_12006detail10radix_sort33DeviceRadixSortExclusiveSumKernelINS1_5radix10policy_hubIfNS0_8NullTypeEyE10Policy1000EyEEvPT0_",
+    "registers": 37,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN3cub17_V_300200_SM_12006detail10radix_sort30DeviceRadixSortHistogramKernelINS1_5radix10policy_hubIfNS0_8NullTypeEyE10Policy1000ELNS0_9SortOrderE0EfyNS1_21identity_decomposer_tEEEvPT2_PKT1_SB_iiT3_",
+    "registers": 40,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN3cub17_V_300200_SM_12006detail10radix_sort31DeviceRadixSortSingleTileKernelINS1_5radix10policy_hubIfNS0_8NullTypeEyE10Policy1000ELNS0_9SortOrderE0EfS6_yNS1_21identity_decomposer_tEEEvPKT1_PSB_PKT2_PSF_T3_iiT4_",
+    "registers": 128,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN3cub17_V_300200_SM_12006detail10radix_sort29DeviceRadixSortOnesweepKernelINS1_5radix10policy_hubIdiyE10Policy1000ELNS0_9SortOrderE0EdiyiiNS1_21identity_decomposer_tEEEvPT5_SB_PT3_PKSC_PT1_PKSG_PT2_PKSK_T4_iiT6_",
+    "registers": 80,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN3cub17_V_300200_SM_12006detail10radix_sort33DeviceRadixSortExclusiveSumKernelINS1_5radix10policy_hubIdiyE10Policy1000EyEEvPT0_",
+    "registers": 37,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN3cub17_V_300200_SM_12006detail10radix_sort30DeviceRadixSortHistogramKernelINS1_5radix10policy_hubIdiyE10Policy1000ELNS0_9SortOrderE0EdyNS1_21identity_decomposer_tEEEvPT2_PKT1_SA_iiT3_",
+    "registers": 54,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN3cub17_V_300200_SM_12006detail10radix_sort31DeviceRadixSortSingleTileKernelINS1_5radix10policy_hubIdiyE10Policy1000ELNS0_9SortOrderE0EdiyNS1_21identity_decomposer_tEEEvPKT1_PSA_PKT2_PSE_T3_iiT4_",
+    "registers": 123,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN3cub17_V_300200_SM_12006detail6reduce18DeviceReduceKernelINS2_10policy_hubIxyN4cuda3std3__44plusIxEEE10Policy1000EN6thrust17_V_300200_SM_120018transform_iteratorIN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a2648ValidPSFENSD_17counting_iteratorIiNSD_11use_defaultESI_SI_NSD_18compile_time_valueILi1EEEEExxEEyS9_xNS7_8identityEEEvT0_PT3_T1_NS0_13GridEvenShareISR_EET2_T4_",
+    "registers": 36,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN3cub17_V_300200_SM_12006detail6reduce28DeviceReduceSingleTileKernelINS2_10policy_hubIxyN4cuda3std3__44plusIxEEE10Policy1000EN6thrust17_V_300200_SM_120018transform_iteratorIN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a2648ValidPSFENSD_17counting_iteratorIiNSD_11use_defaultESI_SI_NSD_18compile_time_valueILi1EEEEExxEEPxyS9_xxNS7_8identityEEEvT0_T1_T2_T3_T4_T6_",
+    "registers": 34,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN3cub17_V_300200_SM_12006detail6reduce18DeviceReduceKernelINS2_10policy_hubIxjN4cuda3std3__44plusIxEEE10Policy1000EN6thrust17_V_300200_SM_120018transform_iteratorIN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a2648ValidPSFENSD_17counting_iteratorIiNSD_11use_defaultESI_SI_NSD_18compile_time_valueILi1EEEEExxEEjS9_xNS7_8identityEEEvT0_PT3_T1_NS0_13GridEvenShareISR_EET2_T4_",
+    "registers": 34,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN3cub17_V_300200_SM_12006detail6reduce28DeviceReduceSingleTileKernelINS2_10policy_hubIxjN4cuda3std3__44plusIxEEE10Policy1000EN6thrust17_V_300200_SM_120018transform_iteratorIN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a2648ValidPSFENSD_17counting_iteratorIiNSD_11use_defaultESI_SI_NSD_18compile_time_valueILi1EEEEExxEEPxjS9_xxNS7_8identityEEEvT0_T1_T2_T3_T4_T6_",
+    "registers": 32,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN3cub17_V_300200_SM_12006detail6reduce28DeviceReduceSingleTileKernelINS2_10policy_hubIxyN4cuda3std3__44plusIxEEE10Policy1000EPxSC_iS9_xxNS7_8identityEEEvT0_T1_T2_T3_T4_T6_",
+    "registers": 48,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN3cub17_V_300200_SM_12006detail6reduce18DeviceReduceKernelINS2_10policy_hubIxyN4cuda3std3__44plusIxEEE10Policy1000EN6thrust17_V_300200_SM_120018transform_iteratorINSD_6detail14equal_to_valueIiEENSD_10device_ptrIhEExxEEyS9_xNS7_8identityEEEvT0_PT3_T1_NS0_13GridEvenShareISP_EET2_T4_",
+    "registers": 40,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN3cub17_V_300200_SM_12006detail6reduce28DeviceReduceSingleTileKernelINS2_10policy_hubIxyN4cuda3std3__44plusIxEEE10Policy1000EN6thrust17_V_300200_SM_120018transform_iteratorINSD_6detail14equal_to_valueIiEENSD_10device_ptrIhEExxEEPxyS9_xxNS7_8identityEEEvT0_T1_T2_T3_T4_T6_",
+    "registers": 40,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN3cub17_V_300200_SM_12006detail6reduce28DeviceReduceSingleTileKernelINS2_10policy_hubIxjN4cuda3std3__44plusIxEEE10Policy1000EPxSC_iS9_xxNS7_8identityEEEvT0_T1_T2_T3_T4_T6_",
+    "registers": 48,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN3cub17_V_300200_SM_12006detail6reduce18DeviceReduceKernelINS2_10policy_hubIxjN4cuda3std3__44plusIxEEE10Policy1000EN6thrust17_V_300200_SM_120018transform_iteratorINSD_6detail14equal_to_valueIiEENSD_10device_ptrIhEExxEEjS9_xNS7_8identityEEEvT0_PT3_T1_NS0_13GridEvenShareISP_EET2_T4_",
+    "registers": 38,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN3cub17_V_300200_SM_12006detail6reduce28DeviceReduceSingleTileKernelINS2_10policy_hubIxjN4cuda3std3__44plusIxEEE10Policy1000EN6thrust17_V_300200_SM_120018transform_iteratorINSD_6detail14equal_to_valueIiEENSD_10device_ptrIhEExxEEPxjS9_xxNS7_8identityEEEvT0_T1_T2_T3_T4_T6_",
+    "registers": 40,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN3cub17_V_300200_SM_12006detail6select23DeviceSelectSweepKernelINS2_10policy_hubIfNS0_8NullTypeEiLb0ELNS0_10SelectImplE0EE10Policy1000EN6thrust17_V_300200_SM_120010device_ptrIKfEEPS5_NSA_6detail15normal_iteratorINSB_IfEEEEPxNS0_13ScanTileStateIiLb1EEE9UnitRangeS5_iNS2_19streaming_context_tIxLb1EEELS6_0EEEvT0_T1_T2_T3_T4_T5_T6_T7_iT8_NS1_7vsmem_tE",
+    "registers": 56,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN3cub17_V_300200_SM_12006detail6select23DeviceSelectSweepKernelINS2_10policy_hubIN4cuda3std3__45tupleIJdiEEENS0_8NullTypeEiLb0ELNS0_10SelectImplE1EE10Policy1000EN6thrust17_V_300200_SM_120012zip_iteratorINS8_IJNSF_10device_ptrIdEENSH_IiEEEEEEEPSA_SL_PxNS0_13ScanTileStateIiLb1EEENS7_10__not_fn_tIN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a26412InvalidRatioEEESA_iNS2_19streaming_context_tIxLb1EEELSB_1EEEvT0_T1_T2_T3_T4_T5_T6_T7_iT8_NS1_7vsmem_tE",
+    "registers": 40,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN3cub17_V_300200_SM_12006detail4scan23DeviceCompactInitKernelINS0_13ScanTileStateIiLb1EEEPxEEvT_iT0_",
+    "registers": 10,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN3cub17_V_300200_SM_12006detail9transform16transform_kernelINS2_10policy_hubILb0ELb1EN4cuda3std3__45tupleIJNS5_3__417counting_iteratorIxLi0ELi0EEEEEEN6thrust17_V_300200_SM_120010device_ptrIiEEE10policy1000ExNS2_21always_true_predicateENS9_38__callable_permitting_copied_argumentsINSE_6system6detail7generic6detail22compute_sequence_valueIiEEEEPiJSB_EEEvT0_ibT1_T2_T3_DpNS2_10kernel_argIT4_EE",
+    "registers": 28,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN3cub17_V_300200_SM_12006detail9transform16transform_kernelINS2_10policy_hubILb0ELb1EN4cuda3std3__45tupleIJNS5_3__417counting_iteratorIxLi0ELi0EEEEEEN6thrust17_V_300200_SM_120010device_ptrIiEEE10policy1000EiNS2_21always_true_predicateENS9_38__callable_permitting_copied_argumentsINSE_6system6detail7generic6detail22compute_sequence_valueIiEEEEPiJSB_EEEvT0_ibT1_T2_T3_DpNS2_10kernel_argIT4_EE",
+    "registers": 30,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN3cub17_V_300200_SM_12006detail9transform16transform_kernelINS2_10policy_hubILb0ELb1EN4cuda3std3__45tupleIJEEEN6thrust17_V_300200_SM_120010device_ptrIN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a2649MatchCellEEEE10policy1000ExNS2_21always_true_predicateENSB_8cuda_cub17__return_constantISE_EEPSE_JEEEvT0_ibT1_T2_T3_DpNS2_10kernel_argIT4_EE",
+    "registers": 40,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN3cub17_V_300200_SM_12006detail9transform16transform_kernelINS2_10policy_hubILb0ELb1EN4cuda3std3__45tupleIJEEEN6thrust17_V_300200_SM_120010device_ptrIN61_GLOBAL__N__4899a479_28_wbpp_ln_estimator_kernels_cu_77b1a2649MatchCellEEEE10policy1000EiNS2_21always_true_predicateENSB_8cuda_cub17__return_constantISE_EEPSE_JEEEvT0_ibT1_T2_T3_DpNS2_10kernel_argIT4_EE",
+    "registers": 40,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN3cub17_V_300200_SM_12006detail8for_each13static_kernelINS2_12policy_hub_t12policy_500_tEyNS2_12op_wrapper_tIyN6thrust17_V_300200_SM_12006detail24construct1_via_allocatorI21GlassLNAsyncAllocatorIN19glass_ln_multiscale16CooperativeStateEEEENS8_10device_ptrISD_EEEEEEvT0_T1_",
+    "registers": 10,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN3cub17_V_300200_SM_12006detail8for_each13static_kernelINS2_12policy_hub_t12policy_500_tEyN6thrust17_V_300200_SM_12008cuda_cub20__uninitialized_fill7functorINS7_10device_ptrIdEEdEEEEvT0_T1_",
+    "registers": 12,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN3cub17_V_300200_SM_12006detail8for_each13static_kernelINS2_12policy_hub_t12policy_500_tEyN6thrust17_V_300200_SM_12008cuda_cub20__uninitialized_fill7functorINS7_10device_ptrIiEEiEEEEvT0_T1_",
+    "registers": 12,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN3cub17_V_300200_SM_12006detail8for_each13static_kernelINS2_12policy_hub_t12policy_500_tEyN6thrust17_V_300200_SM_12008cuda_cub20__uninitialized_fill7functorINS7_10device_ptrIhEEhEEEEvT0_T1_",
+    "registers": 10,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN3cub17_V_300200_SM_12006detail8for_each13static_kernelINS2_12policy_hub_t12policy_500_tEyN6thrust17_V_300200_SM_12008cuda_cub20__uninitialized_fill7functorINS7_10device_ptrIfEEfEEEEvT0_T1_",
+    "registers": 12,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN3cub17_V_300200_SM_12006detail8for_each13static_kernelINS2_12policy_hub_t12policy_500_tEyN6thrust17_V_300200_SM_12008cuda_cub20__uninitialized_fill7functorINS7_10device_ptrIjEEjEEEEvT0_T1_",
+    "registers": 12,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN3cub17_V_300200_SM_12006detail11EmptyKernelIvEEvv",
+    "registers": 4,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN6thrust17_V_300200_SM_12008cuda_cub4core6detail13_kernel_agentINS1_8__reduce11ReduceAgentIPN4cuda3std3__45tupleIJNSA_IJfxEEESB_EEESD_SC_xNS1_9__extrema12arg_minmax_fIfxNS9_4lessIfEEEEEEJSD_SD_iSI_EEEvDpT0_",
+    "registers": 38,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN6thrust17_V_300200_SM_12008cuda_cub4core6detail13_kernel_agentINS1_8__reduce11ReduceAgentINS0_18transform_iteratorINS1_9__extrema12arg_minmax_fIfxN4cuda3std3__44lessIfEEE15duplicate_tupleENS0_12zip_iteratorINSC_5tupleIJNS0_10device_ptrIfEENS0_17counting_iteratorIxNS0_11use_defaultESM_SM_NS0_18compile_time_valueILi1EEEEEEEEEENSI_IJNSI_IJfxEEESS_EEEST_EEPST_ST_xSF_EEJSU_SV_xN3cub17_V_300200_SM_120013GridEvenShareIxEENSY_9GridQueueIyEESF_EEEvDpT0_",
+    "registers": 37,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN6thrust17_V_300200_SM_12008cuda_cub4core6detail13_kernel_agentINS1_8__reduce11ReduceAgentINS0_18transform_iteratorINS1_9__extrema12arg_minmax_fIfxN4cuda3std3__44lessIfEEE15duplicate_tupleENS0_12zip_iteratorINSC_5tupleIJNS0_10device_ptrIfEENS0_17counting_iteratorIxNS0_11use_defaultESM_SM_NS0_18compile_time_valueILi1EEEEEEEEEENSI_IJNSI_IJfxEEESS_EEEST_EEPST_ST_xSF_EEJSU_SV_xSF_EEEvDpT0_",
+    "registers": 36,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN6thrust17_V_300200_SM_12008cuda_cub4core6detail13_kernel_agentINS1_8__reduce11ReduceAgentIPN4cuda3std3__45tupleIJNSA_IJfxEEESB_EEESD_SC_iNS1_9__extrema12arg_minmax_fIfxNS9_4lessIfEEEEEEJSD_SD_iSI_EEEvDpT0_",
+    "registers": 36,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN6thrust17_V_300200_SM_12008cuda_cub4core6detail13_kernel_agentINS1_8__reduce11ReduceAgentINS0_18transform_iteratorINS1_9__extrema12arg_minmax_fIfxN4cuda3std3__44lessIfEEE15duplicate_tupleENS0_12zip_iteratorINSC_5tupleIJNS0_10device_ptrIfEENS0_17counting_iteratorIxNS0_11use_defaultESM_SM_NS0_18compile_time_valueILi1EEEEEEEEEENSI_IJNSI_IJfxEEESS_EEEST_EEPST_ST_iSF_EEJSU_SV_iN3cub17_V_300200_SM_120013GridEvenShareIiEENSY_9GridQueueIjEESF_EEEvDpT0_",
+    "registers": 37,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN6thrust17_V_300200_SM_12008cuda_cub4core6detail13_kernel_agentINS1_8__reduce11ReduceAgentINS0_18transform_iteratorINS1_9__extrema12arg_minmax_fIfxN4cuda3std3__44lessIfEEE15duplicate_tupleENS0_12zip_iteratorINSC_5tupleIJNS0_10device_ptrIfEENS0_17counting_iteratorIxNS0_11use_defaultESM_SM_NS0_18compile_time_valueILi1EEEEEEEEEENSI_IJNSI_IJfxEEESS_EEEST_EEPST_ST_iSF_EEJSU_SV_iSF_EEEvDpT0_",
+    "registers": 36,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN6thrust17_V_300200_SM_12008cuda_cub4core6detail13_kernel_agentINS1_8__reduce11ReduceAgentIPN4cuda3std3__45tupleIJfxEEESC_SB_xNS1_9__extrema9arg_max_fIfxNS9_4lessIfEEEEEEJSC_SC_iSH_EEEvDpT0_",
+    "registers": 40,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN6thrust17_V_300200_SM_12008cuda_cub4core6detail13_kernel_agentINS1_8__reduce10DrainAgentIxEEJN3cub17_V_300200_SM_12009GridQueueIyEExEEEvDpT0_",
+    "registers": 8,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN6thrust17_V_300200_SM_12008cuda_cub4core6detail13_kernel_agentINS1_8__reduce11ReduceAgentINS0_12zip_iteratorIN4cuda3std3__45tupleIJNS0_10device_ptrIKfEENS0_17counting_iteratorIxNS0_11use_defaultESG_SG_NS0_18compile_time_valueILi1EEEEEEEEEEPNSB_IJfxEEESM_xNS1_9__extrema9arg_max_fIfxNSA_4lessIfEEEEEEJSL_SN_xN3cub17_V_300200_SM_120013GridEvenShareIxEENSV_9GridQueueIyEESS_EEEvDpT0_",
+    "registers": 32,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN6thrust17_V_300200_SM_12008cuda_cub4core6detail13_kernel_agentINS1_8__reduce11ReduceAgentINS0_12zip_iteratorIN4cuda3std3__45tupleIJNS0_10device_ptrIKfEENS0_17counting_iteratorIxNS0_11use_defaultESG_SG_NS0_18compile_time_valueILi1EEEEEEEEEEPNSB_IJfxEEESM_xNS1_9__extrema9arg_max_fIfxNSA_4lessIfEEEEEEJSL_SN_xSS_EEEvDpT0_",
+    "registers": 32,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN6thrust17_V_300200_SM_12008cuda_cub4core6detail13_kernel_agentINS1_8__reduce11ReduceAgentIPN4cuda3std3__45tupleIJfxEEESC_SB_iNS1_9__extrema9arg_max_fIfxNS9_4lessIfEEEEEEJSC_SC_iSH_EEEvDpT0_",
+    "registers": 34,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN6thrust17_V_300200_SM_12008cuda_cub4core6detail13_kernel_agentINS1_8__reduce10DrainAgentIiEEJN3cub17_V_300200_SM_12009GridQueueIjEEiEEEvDpT0_",
+    "registers": 8,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN6thrust17_V_300200_SM_12008cuda_cub4core6detail13_kernel_agentINS1_8__reduce11ReduceAgentINS0_12zip_iteratorIN4cuda3std3__45tupleIJNS0_10device_ptrIKfEENS0_17counting_iteratorIxNS0_11use_defaultESG_SG_NS0_18compile_time_valueILi1EEEEEEEEEEPNSB_IJfxEEESM_iNS1_9__extrema9arg_max_fIfxNSA_4lessIfEEEEEEJSL_SN_iN3cub17_V_300200_SM_120013GridEvenShareIiEENSV_9GridQueueIjEESS_EEEvDpT0_",
+    "registers": 32,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_ZN6thrust17_V_300200_SM_12008cuda_cub4core6detail13_kernel_agentINS1_8__reduce11ReduceAgentINS0_12zip_iteratorIN4cuda3std3__45tupleIJNS0_10device_ptrIKfEENS0_17counting_iteratorIxNS0_11use_defaultESG_SG_NS0_18compile_time_valueILi1EEEEEEEEEEPNSB_IJfxEEESM_iNS1_9__extrema9arg_max_fIfxNSA_4lessIfEEEEEEJSL_SN_iSS_EEEvDpT0_",
+    "registers": 32,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_Z21range_median_result_rIfEvPKfiPd",
+    "registers": 12,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_Z21range_median_result_rIN10glass_real4df64EEvPKfiPd",
+    "registers": 13,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_Z19range_median_resultPKfiPd",
+    "registers": 14,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_Z24clear_rejected_structurePfPKhi",
+    "registers": 8,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "ln_compile.log",
+    "name": "_Z24glass_ln_validate_finitePKfyPj",
+    "registers": 8,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "local_norm_compile.log",
+    "name": "_Z44glass_pair_grid_sum_stats_batch_f32_kernel_rIfEvPKfPKiiiPdS4_S4_S4_Pyyiiiiii",
+    "registers": 34,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "local_norm_compile.log",
+    "name": "_Z44glass_pair_grid_sum_stats_batch_f32_kernel_rIN10glass_real4df64EEvPKfPKiiiPdS6_S6_S6_Pyyiiiiii",
+    "registers": 40,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "local_norm_compile.log",
+    "name": "_Z38glass_pair_grid_sum_stats_f32_kernel_rIfEvPKfS1_PdS2_S2_S2_Pyiiiiii",
+    "registers": 30,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "local_norm_compile.log",
+    "name": "_Z38glass_pair_grid_sum_stats_f32_kernel_rIN10glass_real4df64EEvPKfS3_PdS4_S4_S4_Pyiiiiii",
+    "registers": 40,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "local_norm_compile.log",
+    "name": "_Z33glass_pair_sum_stats_f32_kernel_rIfEvPKfS1_PdS2_S2_S2_Pyy",
+    "registers": 28,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "local_norm_compile.log",
+    "name": "_Z33glass_pair_sum_stats_f32_kernel_rIN10glass_real4df64EEvPKfS3_PdS4_S4_S4_Pyy",
+    "registers": 38,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "local_norm_compile.log",
+    "name": "_Z34glass_frame_sum_stats_f32_kernel_rIfEvPKfPdS2_Pyy",
+    "registers": 22,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "local_norm_compile.log",
+    "name": "_Z34glass_frame_sum_stats_f32_kernel_rIN10glass_real4df64EEvPKfPdS4_Pyy",
+    "registers": 28,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "local_norm_compile.log",
+    "name": "_Z42glass_pair_grid_sum_stats_batch_f32_kernelPKfPKiiiPdS3_S3_S3_Pyyiiiiii",
+    "registers": 38,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "local_norm_compile.log",
+    "name": "_Z36glass_pair_grid_sum_stats_f32_kernelPKfS0_PdS1_S1_S1_Pyiiiiii",
+    "registers": 34,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "local_norm_compile.log",
+    "name": "_Z31glass_pair_sum_stats_f32_kernelPKfS0_PdS1_S1_S1_Pyy",
+    "registers": 30,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "local_norm_compile.log",
+    "name": "_Z32glass_frame_sum_stats_f32_kernelPKfPdS1_Pyy",
+    "registers": 26,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "local_norm_compile.log",
+    "name": "_Z38glass_local_norm_apply_grid_f32_kernelPKfPfS0_S0_iiiiii",
+    "registers": 18,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  },
+  {
+    "file": "local_norm_compile.log",
+    "name": "_Z33glass_local_norm_apply_f32_kernelPKfPfyff",
+    "registers": 10,
+    "stack": 0,
+    "spill_stores": 0,
+    "spill_loads": 0
+  }
+]

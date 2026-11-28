@@ -1,0 +1,106 @@
+{
+  "component": [
+    "ic_moments",
+    "detection",
+    "rcr_wrapper_reductions"
+  ],
+  "baseline": "1abcee215f15edc2bb6ae0225bb6d34af20b8b15",
+  "shared_header_required": "aaef6a75",
+  "owned_files": [
+    "cpp/cuda/wbpp_measurement_kernels.cu",
+    "cpp/cuda/wbpp_star_detector_kernels.cu"
+  ],
+  "modes": [
+    "fp64",
+    "df64",
+    "fp32"
+  ],
+  "coverage": {
+    "ic_moments": [
+      "precise_moments",
+      "precise_finish",
+      "image_moment_rows",
+      "image_moment_finish",
+      "mrs_samples",
+      "sample_nodes median combination",
+      "shepard_grid weighted interpolation",
+      "pad_horizontal",
+      "pad_vertical",
+      "bspline_weights",
+      "apply_repair",
+      "median_two_ways combination",
+      "mitchell_resize",
+      "spline_resize",
+      "MAD deviations",
+      "Sn distances after original window selection",
+      "stable_sum",
+      "morphology_kernel",
+      "gather_signal",
+      "gather_signal_auto"
+    ],
+    "detection": [
+      "moment_blocks",
+      "finish_moments",
+      "stdev",
+      "rescale",
+      "AbsDeviation",
+      "characterize_candidate absolute deviations/sigma/kurtosis/floor/centroid",
+      "characterize legacy equivalent arithmetic"
+    ],
+    "rcr": [
+      "absolute_deviations",
+      "stable_sum",
+      "summary_result read conversion; exact Double count denominator"
+    ]
+  },
+  "fp64_remaining": [
+    "measurement scalar_evaluation including final variance/count divisions, clipping and convergence controls",
+    "FixZero coordinate normalization, traversal keys, search bounds/radius/distance/support predicates and original support-weight significance control",
+    "resampling coordinate/anchor selection and host dimensions; Mitchell coefficient setup",
+    "Sn window selection; all rank/sort machinery and median combination helpers",
+    "signal_weights, scalar_location_snr and integration_weight_kernel small scalar kernels",
+    "vector_statistics original Double Thrust reduction after selectable absolute-deviation transform",
+    "detector Gaussian coefficient setup, median combination, final threshold setup, original Double convergence checks, neighbor-selection geometry"
+  ],
+  "preserved": [
+    "Float64 buffers/interfaces",
+    "compensated sums and separate error tree",
+    "ordered finishes",
+    "Float32 lo-hi predicates",
+    "exact integer counts and Double count finishes/denominators",
+    "iteration limits and original scientific tolerances",
+    "rank bits/histograms",
+    "thread/grid organization",
+    "resource caps and lifetimes",
+    "B3 original coefficients/operations"
+  ],
+  "extra_device_allocations": 0,
+  "extra_kernel_launches": 0,
+  "extra_streams": 0,
+  "shared_memory": "Moment value/error arrays use sizeof(Real): df64 and fp64 same bytes, fp32 half; integer counts unchanged. Characterization request/barrier shared layout unchanged.",
+  "guards_or_fallbacks_added": false,
+  "epsilon_or_tolerance_substitution": false,
+  "checks": {
+    "measurement_tu_compile": "passed CUDA 13.2 sm_120 -O3 -std=c++17 --fmad=false",
+    "detector_tu_compile": "passed with root-owned aggregate aaef6a75 include directory; existing CharBarrier shared initialization warning appears for three template instances",
+    "probe_compile": "passed",
+    "cpu_static": "passed 14 baseline/production kernel extractions; 19 control/rank/B3 functions unchanged; exact count lane, lo-hi predicates and iteration caps checked",
+    "gpu": "passed 219 root-scheduled cases: FP64 raw bits/counts; df64/fp32 values/nonfinite/masks/convergence flags recorded; see probe_audit.json",
+    "full_stage_and_full20": "pending root integration"
+  },
+  "probe": {
+    "prepare": "python tools/precision_s2_measurement/prepare_probe.py",
+    "build": "tools/precision_s2_measurement/build_probe.ps1 from x64 Native Tools PowerShell with CUDA_PATH=CUDA 13.2",
+    "run": "tools/precision_s2_measurement/build/probe.exe > tools/precision_s2_measurement/build/probe_result.json",
+    "cases": 219,
+    "coverage": "Float32/Float64 input moments, chunk boundaries, Double centers, absolute/masked rows, NaN/Inf exclusions, exact count above 2^24, detector moments and MRS threshold mask flips",
+    "timing": false
+  },
+  "pending": [
+    "GPU FP64 bit comparisons including background resampling/FixZero/characterization",
+    "whole-stage df64/fp32 errors and discrete flips",
+    "whole-stage resources and timings",
+    "center-90 ROI/full scientific output comparison",
+    "compiler register/spill report during root aggregate build"
+  ]
+}

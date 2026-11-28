@@ -1,0 +1,23 @@
+{
+  "baseline": "1abcee21",
+  "checks": [
+    {
+      "file": "cpp/cuda/wbpp_ln_estimator_kernels.cu",
+      "original_device_functions_unchanged": 60,
+      "sha256": "a9c9cbc982359890e8fd508c5e0f8f0f5ca648617e7d192415ec7180015b9ec8"
+    },
+    {
+      "file": "cpp/cuda/wbpp_ln_multiscale.cuh",
+      "original_device_functions_unchanged": 21,
+      "sha256": "7845254da4b10ceb5c8b8478aff3ab709f6e617d6a3efbaf9cfd4a9cdc7259a3"
+    },
+    {
+      "file": "cpp/cuda/local_norm_kernels.cu",
+      "original_device_functions_unchanged": 6,
+      "sha256": "deeb3d28ad847ce8bc2e075ecf16f30b1733f73ba54e545cf9d32529bfaa2126"
+    }
+  ],
+  "original_count": 87,
+  "original_control_checks": "pass",
+  "GPU_equivalence": "pending"
+}

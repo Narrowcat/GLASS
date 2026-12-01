@@ -51,7 +51,7 @@
 
 ## 三、安装与配置到 PixInsight（便携包 3 步完成）
 
-便携发布包 `GLASS-PixInsight-R21-win64.zip` 已内置 Python 3.12 运行时、科学计算依赖与编译好的 `_glass_wbpp_native` CUDA 原生扩展，**不需要另行安装 Python、Conda 或 CUDA Toolkit**，也**绝不修改** PixInsight 安装目录内的任何文件或用户原有的 WBPP 缓存。
+便携发布包 [**`GLASS-PixInsight-R21-win64.zip`（点击直接下载，137 MB）**](https://github.com/Narrowcat/GLASS/releases/latest/download/GLASS-PixInsight-R21-win64.zip)（亦可前往 [GitHub Releases 页面](https://github.com/Narrowcat/GLASS/releases/latest) 核对 `.sha256` 校验文件）已内置 Python 3.12 运行时、科学计算依赖与编译好的 `_glass_wbpp_native` CUDA 原生扩展，**不需要另行安装 Python、Conda 或 CUDA Toolkit**，也**绝不修改** PixInsight 安装目录内的任何文件或用户原有的 WBPP 缓存。
 
 ### 第 1 步：解压到本地可写目录
 

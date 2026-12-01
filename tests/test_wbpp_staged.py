@@ -87,6 +87,36 @@ def test_multiple_producers_mixed_exposure_keep_global_order_and_calibration_con
         prepare_inputs(ordered)
 
 
+def test_staged_manual_reference_resolves_original_path_to_calibrated_frame(tmp_path):
+    raw, _, manifest = producer(tmp_path, "first", 3)
+    original = Path(raw["processing"]["frames"][0]["path"])
+    original.unlink()  # The archived raw path still identifies the saved calibrated frame.
+    req = request(tmp_path / "consumer", referenceImage=str(original), bestFrameReferenceMethod=0,
+                  localNormalization=False)
+    req["processing"] = dict(mode="post_calibrated", identity=IDENTITY,
+        producer_manifests=[dict(path=manifest["path"], sha256=manifest["sha256"])])
+    plan = prepare_inputs(req)
+    frame = plan["manifest"]["frames"][0]
+    assert frame["original_source_path"] == str(original)
+    paths = plan["execution_plan"]["reference_path_source_ids"]
+    assert paths[str(original)] == paths[frame["path"]] == frame["id"]
+    assert all(row["role"] != "registration_reference" for row in plan["external_inputs"])
+
+
+def test_staged_manual_reference_rejects_an_ambiguous_original_path(tmp_path):
+    source, _, manifest = producer(tmp_path, "first", 3)
+    original = source["processing"]["frames"][0]["path"]
+    path = Path(manifest["path"])
+    document = json.loads(path.read_text())
+    document["frames"][1]["source"]["path"] = original
+    path.write_text(json.dumps(document))
+    req = request(tmp_path / "consumer", referenceImage=original, bestFrameReferenceMethod=0, localNormalization=False)
+    req["processing"] = dict(mode="post_calibrated", identity=IDENTITY,
+        producer_manifests=[dict(path=str(path), sha256=digest(path))])
+    with pytest.raises(IndependentContractError, match="multiple retained frames"):
+        prepare_inputs(req)
+
+
 def test_filter_aliases_are_explicit_and_original_headers_are_preserved(tmp_path):
     _, _, first = producer(tmp_path, "first", 1)
     _, _, second = producer(tmp_path, "second", 2, start=1)
@@ -302,7 +332,7 @@ def test_unneeded_or_missing_calibration_roles_never_error(tmp_path):
     assert prepared["light_groups"][0]["calibration"]["master_dark"] == "EXPLICIT_MASTER_DARK"
 
 
-def test_stop_after_frame_selection_is_post_only_and_skips_the_integration_count(tmp_path):
+def test_stop_after_frame_selection_skips_the_integration_count(tmp_path):
     _, _, manifest = producer(tmp_path, "first", 2)
     req = request(tmp_path / "consumer", imageRegistration=False, localNormalization=False)
     req["processing"] = dict(mode="post_calibrated", identity=IDENTITY,

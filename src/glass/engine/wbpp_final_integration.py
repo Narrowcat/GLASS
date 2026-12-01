@@ -1047,7 +1047,7 @@ def integrate_store_gpu(store, inputs, models, psf_signal_weights, *, output_key
                         reference_mode=False, weight_mode="PSFSignalWeight", normalization="local",
                         pedestals=None, pedestals_dn16=None, subtract_pedestals=False,
                         return_rejection_masks=False, integration_metrics=None, mask_keys=None,
-                        preserve_validation_masks=False, block_streaming=False):
+                        preserve_validation_masks=False, block_streaming=False, rejection_group_frames=None):
     """Ordinary II over one global FrameStore, without a second input cache.
 
     Inputs are registered process pixels plus separate LN models, never an
@@ -1066,6 +1066,10 @@ def integrate_store_gpu(store, inputs, models, psf_signal_weights, *, output_key
         raise FinalIntegrationError("require 3..4096 matching store inputs, models and weights")
     if frames < 3:
         raise IntegrationDataError("at least three integration inputs are required")
+    if rejection_group_frames is None:
+        rejection_group_frames = frames
+    elif type(rejection_group_frames) is not int or not frames <= rejection_group_frames <= 4096:
+        raise FinalIntegrationError("rejection group size must cover the selected inputs")
     if not isinstance(output_key, FrameKey) or any(not isinstance(h, FrameHandle) or h.job_id != store.job_id for h in inputs):
         raise FinalIntegrationError("integration inputs/output key must belong to the supplied FrameStore")
     shape = inputs[0].spec.shape
@@ -1115,11 +1119,12 @@ def integrate_store_gpu(store, inputs, models, psf_signal_weights, *, output_key
     active = [i for i, selected in enumerate(weight_data["selected"]) if selected]
     if len(active) < 3:
         raise IntegrationDataError("minWeight leaves fewer than three integration inputs")
-    if settings["rejection"] == "linear_fit" and frames < 5:
+    if settings["rejection"] == "linear_fit" and rejection_group_frames < 5:
         raise IntegrationDataError("linear fit rejection requires at least five selected images")
     requested_rejection = settings["rejection"]
     if requested_rejection == "auto":
-        settings["rejection"] = "percentile" if frames <= 6 else "winsorized" if frames <= 14 else "gesd"
+        settings["rejection"] = ("percentile" if rejection_group_frames <= 6 else
+                                 "winsorized" if rejection_group_frames <= 14 else "gesd")
     handles = [inputs[i] for i in active]
     ids = [identities[i] for i in active]
     weights = np.asarray(weight_data["normalized_weights"])[active].copy()
@@ -1177,7 +1182,7 @@ def integrate_store_gpu(store, inputs, models, psf_signal_weights, *, output_key
     pedestal_table = np.asarray([pedestal_values[i] for i in active], np.float64) if subtract_pedestals else None
     audit = {"status": "running", "scope": "global_store_image_integration", "actual_backend": "cuda",
         "native_runtime_required": False, "parameters": settings, "active_frame_ids": ids,
-        "auto_rejection_group_frames": frames, "rejection_requested": requested_rejection,
+        "auto_rejection_group_frames": rejection_group_frames, "rejection_requested": requested_rejection,
         "normalized_weights": weights.tolist(), "reference_statistics": None if statistics is None else statistics.tolist(),
         "reference_mode": reference_mode, "subtract_pedestals": subtract_pedestals,
         "preserve_validation_masks": preserve_validation_masks,

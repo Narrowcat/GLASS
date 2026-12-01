@@ -50,7 +50,7 @@ def test_cpu_distortion_uses_full_catalog_for_tps_and_ignores_max_stars():
     assert result["effective_max_stars"] == 0
     assert result["max_spline_nodes"] == 4000
     assert result["distortion_workspace_bytes"] >= 8*4000**2
-    assert result["required_cuda_stack_bytes_per_thread"] == 32768
+    assert result["required_cuda_stack_bytes_per_thread"] == 1024
     assert result["workspace_bytes"] >= result["distortion_workspace_bytes"]
 
 

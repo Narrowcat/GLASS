@@ -237,9 +237,16 @@ __global__ void simplify_hulls_collective(SimplifierWork W,int count,const int* 
 }
 struct SimplifierEmitPlan {
  SimplifierWork w;const int* hullcounts;int* ids;int* offsets;int count=0,total=0;
- __device__ __noinline__ void visit(int id,double tol){if(id<0)return;auto& d=w.nodes[id];int len=d.end-d.begin;
- if((d.threshold>=0&&d.threshold<=tol)||d.leaf()){ids[count]=id;offsets[count++]=total;total+=(d.threshold>=0&&d.threshold<=tol&&d.hullsize<len)?hullcounts[id]+1:len;return;}
- for(int k=0;k<4;++k)visit(d.child[k],tol);}
+ __device__ void visit(int id,double tol){
+  if(id<0)return;
+  int st[256];int top=0;st[top++]=id;
+  while(top){
+   int cur=st[--top];if(cur<0)continue;
+   auto& d=w.nodes[cur];int len=d.end-d.begin;
+   if((d.threshold>=0&&d.threshold<=tol)||d.leaf()){ids[count]=cur;offsets[count++]=total;total+=(d.threshold>=0&&d.threshold<=tol&&d.hullsize<len)?hullcounts[cur]+1:len;continue;}
+   for(int k=3;k>=0;--k)if(d.child[k]>=0&&top<256)st[top++]=d.child[k];
+  }
+ }
 };
 __global__ void simplify_plan_ordered(SimplifierWork W,int count,int maxpoints,double* tol,int* outcount,const int* hullcounts,int* ids,int* offsets,int* plansize){
  if(threadIdx.x||blockIdx.x)return;W.nn=count;W.count=0;double t=*tol;

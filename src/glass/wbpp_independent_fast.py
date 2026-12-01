@@ -30,7 +30,7 @@ def available_host_memory_bytes() -> int:
 
 
 def run_fast_integration(eligible, calibrated, reference, reference_id, params, request,
-                         output, progress, masters, *, context):
+                         output, progress, masters, *, context, load_frame=None, shared_alignment=None):
     from glass.api import _atomic_json
     from glass.engine.wbpp_fast_integration import integrate_fast_gpu, wbpp_batch_plan
     from glass.engine.wbpp_measurement_gpu import normalize_xisf_input_gpu
@@ -69,7 +69,9 @@ def run_fast_integration(eligible, calibrated, reference, reference_id, params, 
     # The reference is already read and normalized. The loader accepts that
     # array as well as the saved independently calibrated target paths.
     def loader(value):
-        return value if isinstance(value, np.ndarray) else load(value)
+        if isinstance(value, np.ndarray):
+            return value
+        return load_frame(value) if load_frame is not None else load(value)
 
     result = integrate_fast_gpu([calibrated[x] for x in eligible], reference_image=reference,
         source_ids=eligible, reference_source_id=reference_id if reference_id in calibrated else None,
@@ -77,7 +79,7 @@ def run_fast_integration(eligible, calibrated, reference, reference_id, params, 
         batch_size=plan["integrationBatchSize"], tile_rows=request["options"]["tile_rows"],
         generate_rejection_maps=params.get("generateRejectionMaps", True),
         include_rejection_masks=drizzle,
-        registered_callback=registered_frame)
+        registered_callback=registered_frame, shared_alignment=shared_alignment)
     directory = output / "fast_integration"
     directory.mkdir()
     files = {name: _save_array(directory, name, values) for name in

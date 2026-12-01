@@ -551,9 +551,11 @@ def _prepare_device_context_validated(shape, output_shape, anchor, budget, maste
             normalized = native.calibration_normalize_flat_device(flat, clipping, pattern, workspace)
             flat, scales = normalized["pixels"], list(normalized["scales"])
         if cosmetic_low or cosmetic_high:
-            if dark is None or _device_channels(dark) < output_shape[0]:
-                raise UnsupportedCalibration("IC cosmetic correction requires a dark channel for each target channel")
-            for c in range(output_shape[0]):
+            if dark is None:
+                raise UnsupportedCalibration("IC cosmetic correction requires a master dark")
+            # A mono dark supplies one sensor defect map for every RGB target plane.
+            # Keep a single owner for that device map rather than copying it three times.
+            for c in range(min(output_shape[0], _device_channels(dark))):
                 plane = dark if len(dark.shape) == 2 else native.calibration_channel_device(dark, c)
                 maps.append(CosmeticDeviceContext(plane, low=cosmetic_low, high=cosmetic_high, low_sigma=ls, high_sigma=hs))
         optimization_dark = _device_matched_dark(dark, output_shape[0], native) if options["optimize_darks"] else dark
@@ -655,7 +657,8 @@ def _calibrate_device_locked(raw, context, input_pedestal_dn):
     del target, prepared
     if context._maps:
         planes = []
-        for c, correction in enumerate(context._maps):
+        for c in range(_device_channels(calibrated)):
+            correction = context._maps[0] if len(context._maps) == 1 else context._maps[c]
             plane = calibrated if len(calibrated.shape) == 2 else native.calibration_channel_device(calibrated, c)
             planes.append(correction.apply_device(plane, kernel_radius=options["cosmetic_kernel_radius"],
                                                   sampling_step=options["cfa_bin"]).pixels)

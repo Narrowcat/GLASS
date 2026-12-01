@@ -30,16 +30,30 @@ __device__ reg_real::Scalar<Real> median_r(double*v,int len){
   }
 
  __device__ int partition(int begin,int end,const double*p,double v){int k=begin;for(int i=begin;i<end;++i)if(p[index[i]]<=v){int a=index[k];index[k++]=index[i];index[i]=a;}return k;}
- __device__ __noinline__ int build(int begin,int end,double x0,double y0,double x1,double y1){
-  if(begin==end)return -1;int id=nn++;auto&N=nodes[id];N.begin=begin;N.end=end;
-  N.rect[0]=x0;N.rect[1]=y0;N.rect[2]=x1;N.rect[3]=y1;N.hullsize=-1;N.threshold=-1;N.sigma=N.pooled=0;
-  for(int k=0;k<4;++k)N.child[k]=-1;
-  double xm=(x0+x1)*.5,ym=(y0+y1)*.5;
-  if(end-begin<=15||xm-x0<1e-8||x1-xm<1e-8||ym-y0<1e-8||y1-ym<1e-8)return id;
-  int mx=partition(begin,end,x,xm),my0=partition(begin,mx,y,ym),my1=partition(mx,end,y,ym);
-  int cuts[5]={begin,my0,mx,my1,end};for(int k=0;k<4;++k)if(cuts[k+1]-cuts[k]==end-begin)return id;
-  N.child[0]=build(begin,my0,x0,y0,xm,ym);N.child[2]=build(my0,mx,x0,ym,xm,y1);
-  N.child[1]=build(mx,my1,xm,y0,x1,ym);N.child[3]=build(my1,end,xm,ym,x1,y1);return id;
+ __device__ int build(int begin,int end,double x0,double y0,double x1,double y1){
+  struct BuildTask{int parent,slot,begin,end;double x0,y0,x1,y1;};
+  BuildTask st[256];int top=0,root=-1;
+  st[top++]={-1,0,begin,end,x0,y0,x1,y1};
+  while(top){
+   BuildTask t=st[--top];
+   if(t.begin==t.end)continue;
+   int id=nn++;auto&N=nodes[id];N.begin=t.begin;N.end=t.end;
+   N.rect[0]=t.x0;N.rect[1]=t.y0;N.rect[2]=t.x1;N.rect[3]=t.y1;N.hullsize=-1;N.threshold=-1;N.sigma=N.pooled=0;
+   for(int k=0;k<4;++k)N.child[k]=-1;
+   if(t.parent<0)root=id;else nodes[t.parent].child[t.slot]=id;
+   double xm=(t.x0+t.x1)*.5,ym=(t.y0+t.y1)*.5;
+   if(t.end-t.begin<=15||xm-t.x0<1e-8||t.x1-xm<1e-8||ym-t.y0<1e-8||t.y1-ym<1e-8)continue;
+   int mx=partition(t.begin,t.end,x,xm),my0=partition(t.begin,mx,y,ym),my1=partition(mx,t.end,y,ym);
+   int cuts[5]={t.begin,my0,mx,my1,t.end};
+   bool degenerate=false;for(int k=0;k<4;++k)if(cuts[k+1]-cuts[k]==t.end-t.begin){degenerate=true;break;}
+   if(degenerate||top+4>256)continue;
+   // Push in reverse of recursive visitation order (0, 2, 1, 3) for identical nn IDs.
+   st[top++]={id,3,my1,t.end,xm,ym,t.x1,t.y1};
+   st[top++]={id,1,mx,my1,xm,t.y0,t.x1,ym};
+   st[top++]={id,2,my0,mx,t.x0,ym,xm,t.y1};
+   st[top++]={id,0,t.begin,my0,t.x0,t.y0,xm,ym};
+  }
+  return root;
  }
  __device__ void fit_plane(SimplifierNode&D,int m){
   double su=0,sv=0,sz=0,ix=1./D.sx,iy=1./D.sy,im=1./m;
@@ -141,10 +155,32 @@ __device__ void flatness_r(int id){auto&D=nodes[id];if(reg_real::Buffer<Real>(&D
   for(int i=len-2,t=k+1;i>=0;--i){while(k>=t&&cross(hull[k-2],hull[k-1],sorted[i])<=0)--k;hull[k++]=sorted[i];}return k>1?k-1:1;
  }
  __device__ int simplified_length(int id){auto&D=nodes[id];if(D.hullsize<0){int m=make_hull(id)+1;D.hullsize=m<D.end-D.begin?m:D.end-D.begin;}return D.hullsize;}
- __device__ __noinline__ int length(int id,double tol){if(id<0)return 0;auto&D=nodes[id];if(D.threshold>=0&&D.threshold<=tol)return simplified_length(id);if(D.leaf())return D.end-D.begin;int sum=0;for(int k=0;k<4;++k)sum+=length(D.child[k],tol);return sum;}
+ __device__ int length(int id,double tol){
+  if(id<0)return 0;
+  int st[256];int top=0,sum=0;st[top++]=id;
+  while(top){
+   int cur=st[--top];if(cur<0)continue;
+   auto&D=nodes[cur];
+   if(D.threshold>=0&&D.threshold<=tol){sum+=simplified_length(cur);continue;}
+   if(D.leaf()){sum+=D.end-D.begin;continue;}
+   for(int k=3;k>=0;--k)if(D.child[k]>=0&&top<256)st[top++]=D.child[k];
+  }
+  return sum;
+ }
 // Direct selectable arithmetic; FP64 callers retain the original method.
 template<class Real>
-__device__ __noinline__ int length_r(int id,reg_real::Scalar<Real> tol){if(id<0)return 0;auto&D=nodes[id];if(reg_real::Buffer<Real>(&D.threshold)[0]>=0&&reg_real::Buffer<Real>(&D.threshold)[0]<=tol)return simplified_length(id);if(D.leaf())return D.end-D.begin;int sum=0;for(int k=0;k<4;++k)sum+=length_r<Real>(D.child[k],tol);return sum;}
+__device__ int length_r(int id,reg_real::Scalar<Real> tol){
+  if(id<0)return 0;
+  int st[256];int top=0,sum=0;st[top++]=id;
+  while(top){
+   int cur=st[--top];if(cur<0)continue;
+   auto&D=nodes[cur];
+   if(reg_real::Buffer<Real>(&D.threshold)[0]>=0&&reg_real::Buffer<Real>(&D.threshold)[0]<=tol){sum+=simplified_length(cur);continue;}
+   if(D.leaf()){sum+=D.end-D.begin;continue;}
+   for(int k=3;k>=0;--k)if(D.child[k]>=0&&top<256)st[top++]=D.child[k];
+  }
+  return sum;
+ }
 
  __device__ double value(int id,double xx,double yy,double tol){auto&D=nodes[id];double zz=D.plane(xx,yy);if(D.leaf())return zz;double sig=D.pooled,zc=zz,bound=0;
   int current=id;while(!nodes[current].leaf()){auto&N=nodes[current];double xm=(N.rect[0]+N.rect[2])*.5,ym=(N.rect[1]+N.rect[3])*.5;int next=N.child[(xx<=xm?0:1)+(yy<=ym?0:2)];if(next<0)break;auto&C=nodes[next];if(C.threshold<0||C.sigma>2.5*sig)break;
@@ -164,19 +200,31 @@ __device__ reg_real::Scalar<Real> value_r(int id,reg_real::Scalar<Real> xx,reg_r
 template<class Real>
 __device__ void point_r(int id,reg_real::Scalar<Real> xx,reg_real::Scalar<Real> yy,reg_real::Scalar<Real> tol){reg_real::Buffer<Real>(const_cast<double*>(ox))[count]=xx;reg_real::Buffer<Real>(const_cast<double*>(oy))[count]=yy;reg_real::Buffer<Real>(const_cast<double*>(oz))[count]=value_r<Real>(id,xx,yy,tol);++count;}
 
- __device__ __noinline__ void emit(int id,double tol){if(id<0)return;auto&D=nodes[id];int len=D.end-D.begin;
-  if(D.threshold>=0&&D.threshold<=tol){if(simplified_length(id)<len){int m=make_hull(id);for(int i=0;i<m;++i){int j=index[hull[i]];point(id,x[j],y[j],tol);}double sx=0,sy=0;for(int i=D.begin;i<D.end;++i){sx+=x[index[i]];sy+=y[index[i]];}double ilen=1./len;point(id,sx*ilen,sy*ilen,tol);}
-   else for(int i=D.begin;i<D.end;++i){int j=index[i];point(id,x[j],y[j],tol);}return;
-  }if(D.leaf()){for(int i=D.begin;i<D.end;++i){int j=index[i];ox[count]=x[j];oy[count]=y[j];oz[count++]=z[j];}return;}
-  for(int k=0;k<4;++k)emit(D.child[k],tol);
+ __device__ void emit(int id,double tol){
+  if(id<0)return;
+  int st[256];int top=0;st[top++]=id;
+  while(top){
+   int cur=st[--top];if(cur<0)continue;
+   auto&D=nodes[cur];int len=D.end-D.begin;
+   if(D.threshold>=0&&D.threshold<=tol){if(simplified_length(cur)<len){int m=make_hull(cur);for(int i=0;i<m;++i){int j=index[hull[i]];point(cur,x[j],y[j],tol);}double sx=0,sy=0;for(int i=D.begin;i<D.end;++i){sx+=x[index[i]];sy+=y[index[i]];}double ilen=1./len;point(cur,sx*ilen,sy*ilen,tol);}
+    else for(int i=D.begin;i<D.end;++i){int j=index[i];point(cur,x[j],y[j],tol);}continue;
+   }if(D.leaf()){for(int i=D.begin;i<D.end;++i){int j=index[i];ox[count]=x[j];oy[count]=y[j];oz[count++]=z[j];}continue;}
+   for(int k=3;k>=0;--k)if(D.child[k]>=0&&top<256)st[top++]=D.child[k];
+  }
  }
 // Direct selectable arithmetic; FP64 callers retain the original method.
 template<class Real>
-__device__ __noinline__ void emit_r(int id,reg_real::Scalar<Real> tol){if(id<0)return;auto&D=nodes[id];int len=D.end-D.begin;
-  if(reg_real::Buffer<Real>(&D.threshold)[0]>=0&&reg_real::Buffer<Real>(&D.threshold)[0]<=tol){if(simplified_length(id)<len){int m=make_hull(id);for(int i=0;i<m;++i){int j=index[hull[i]];point_r<Real>(id,reg_real::Buffer<Real>(const_cast<double*>(x))[j],reg_real::Buffer<Real>(const_cast<double*>(y))[j],tol);}reg_real::Scalar<Real> sx=0,sy=0;for(int i=D.begin;i<D.end;++i){sx+=reg_real::Buffer<Real>(const_cast<double*>(x))[index[i]];sy+=reg_real::Buffer<Real>(const_cast<double*>(y))[index[i]];}reg_real::Scalar<Real> ilen=reg_real::Scalar<Real>(1.)/len;point_r<Real>(id,sx*ilen,sy*ilen,tol);}
-   else for(int i=D.begin;i<D.end;++i){int j=index[i];point_r<Real>(id,reg_real::Buffer<Real>(const_cast<double*>(x))[j],reg_real::Buffer<Real>(const_cast<double*>(y))[j],tol);}return;
-  }if(D.leaf()){for(int i=D.begin;i<D.end;++i){int j=index[i];reg_real::Buffer<Real>(const_cast<double*>(ox))[count]=reg_real::Buffer<Real>(const_cast<double*>(x))[j];reg_real::Buffer<Real>(const_cast<double*>(oy))[count]=reg_real::Buffer<Real>(const_cast<double*>(y))[j];reg_real::Buffer<Real>(const_cast<double*>(oz))[count++]=reg_real::Buffer<Real>(const_cast<double*>(z))[j];}return;}
-  for(int k=0;k<4;++k)emit_r<Real>(D.child[k],tol);
+__device__ void emit_r(int id,reg_real::Scalar<Real> tol){
+  if(id<0)return;
+  int st[256];int top=0;st[top++]=id;
+  while(top){
+   int cur=st[--top];if(cur<0)continue;
+   auto&D=nodes[cur];int len=D.end-D.begin;
+   if(reg_real::Buffer<Real>(&D.threshold)[0]>=0&&reg_real::Buffer<Real>(&D.threshold)[0]<=tol){if(simplified_length(cur)<len){int m=make_hull(cur);for(int i=0;i<m;++i){int j=index[hull[i]];point_r<Real>(cur,reg_real::Buffer<Real>(const_cast<double*>(x))[j],reg_real::Buffer<Real>(const_cast<double*>(y))[j],tol);}reg_real::Scalar<Real> sx=0,sy=0;for(int i=D.begin;i<D.end;++i){sx+=reg_real::Buffer<Real>(const_cast<double*>(x))[index[i]];sy+=reg_real::Buffer<Real>(const_cast<double*>(y))[index[i]];}reg_real::Scalar<Real> ilen=reg_real::Scalar<Real>(1.)/len;point_r<Real>(cur,sx*ilen,sy*ilen,tol);}
+    else for(int i=D.begin;i<D.end;++i){int j=index[i];point_r<Real>(cur,reg_real::Buffer<Real>(const_cast<double*>(x))[j],reg_real::Buffer<Real>(const_cast<double*>(y))[j],tol);}continue;
+   }if(D.leaf()){for(int i=D.begin;i<D.end;++i){int j=index[i];reg_real::Buffer<Real>(const_cast<double*>(ox))[count]=reg_real::Buffer<Real>(const_cast<double*>(x))[j];reg_real::Buffer<Real>(const_cast<double*>(oy))[count]=reg_real::Buffer<Real>(const_cast<double*>(y))[j];reg_real::Buffer<Real>(const_cast<double*>(oz))[count++]=reg_real::Buffer<Real>(const_cast<double*>(z))[j];}continue;}
+   for(int k=3;k>=0;--k)if(D.child[k]>=0&&top<256)st[top++]=D.child[k];
+  }
  }
 
 };

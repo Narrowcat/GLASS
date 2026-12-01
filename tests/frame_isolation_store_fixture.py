@@ -631,7 +631,7 @@ def test_runtime_budget_is_total_cap_after_once_only_cuda_context_setup(tmp_path
     _, audit = assembly._new_runtime(tmp_path, {"gpu_memory_budget_bytes": 3 * 1024**3,
         "ram_memory_budget_bytes": 2 * 1024**3, "write_queue_bytes": 1000,
         "device_cache_bytes": 7, "host_cache_bytes": 9, "validation_internal_masks": True})
-    assert calls == [("setup", {"device_id": 0, "required_stack_bytes": 32768}), ("memory", {"device_id": 0})]
+    assert calls == [("setup", {"device_id": 0, "required_stack_bytes": 1024}), ("memory", {"device_id": 0})]
     assert captured["gpu_budget_bytes"] == 3 * 1024**3
     assert captured["ram_budget_bytes"] == 2 * 1024**3
     assert captured["write_queue_bytes"] == 1000

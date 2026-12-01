@@ -403,6 +403,7 @@ def _normalize_integrate_store(eligible, registered, measured, document, params,
         if handle.job_id != store.job_id or handle.key.source_id != source_id:
             raise ValueError("registered handles must belong to this job and source identity")
     scope = str(context.get("group_id") or "lights")
+    locked_color = context.get("locked_color_integration")
     selection_params = {key: params[key] for key in PARAMETER_NAMES if key in params}
     weighting_mode = ("PSFSignalWeight", "PSFSNR", "PSFScaleSNR", "SNREstimate", "CSVWeightsFile")[
         params.get("subframesWeightsMethod", 0)] if params.get("subframeWeightingEnabled", True) else "DontCare"
@@ -681,18 +682,33 @@ def _normalize_integrate_store(eligible, registered, measured, document, params,
 
     def integrate(ids, models, directory, reference_build=False):
         from glass.engine.wbpp_final_integration import integrate_store_gpu
+        locked = locked_color if not reference_build else None
+        settings = integration_settings(params, reference_build=reference_build)
+        if locked:
+            # The guide has already applied minWeight to the source population.
+            settings["minWeight"] = 0.0
         try:
             weights = weight_document(ids, models, reference_build=reference_build)
+            if locked:
+                raw_weights = weights["raw_weights"]
+                maximum = max(raw_weights)
+                if maximum <= 0 or any(1. + weight / maximum == 1. for weight in raw_weights):
+                    raise MeasurementError("Insignificant relative channel weight")
         except MeasurementError as error:
-            raise IntegrationDataError(str(error)) from error
+            if not locked:
+                raise IntegrationDataError(str(error)) from error
+            weights = {"raw_weights": [locked["weights"][sid] for sid in ids], "weight_mode": weighting_mode}
+            progress("final_integration_weights", "succeeded", {"source": "green", "reason": str(error)})
         kwargs = {}
+        if locked:
+            kwargs["rejection_group_frames"] = locked["rejection_group_frames"]
         if not params.get("localNormalization", True) and not reference_build:
             kwargs.update(normalization="additive_with_scaling", subtract_pedestals=True,
                 pedestals_dn16=[context.get("calibration_audits", {}).get(x, {}).get("output_pedestal_dn", 0) for x in ids])
         directory.mkdir()
         result = integrate_store_gpu(store, [current[x] for x in ids], models, weights["raw_weights"],
-            output_key=FrameKey(scope + "|ii", "ln_reference" if reference_build else "final_integration", PROCESS_F32),
-            source_ids=ids, wbpp_parameters=integration_settings(params, reference_build=reference_build),
+            output_key=FrameKey(scope + "|ii", directory.name if reference_build else "final_integration", PROCESS_F32),
+            source_ids=ids, wbpp_parameters=settings,
             tile_rows=request["options"]["tile_rows"], reference_mode=reference_build,
             weight_mode=weights["weight_mode"], return_rejection_masks=drizzle and not reference_build,
             preserve_validation_masks=runtime.validation_internal_masks,
@@ -710,20 +726,111 @@ def _normalize_integrate_store(eligible, registered, measured, document, params,
                 runtime.discard(mask)
         return result, artifacts
 
+    def build_reference(candidates, selection, ln_directory, *, preview_number=None):
+        """Use the same LN/II reference estimator for a preview and for a run."""
+        best = candidates[0]
+        reference = read_view(current[best])
+        protected_reads.add(reference.identity)
+        if len(candidates) == 1:
+            return reference
+        stem = "ln_reference" if preview_number is None else f"ln_preview_{preview_number}"
+        suffix = "" if preview_number is None else f".preview_{preview_number}"
+        progress("ln_reference", "running", selection)
+        candidate_models = []
+        candidate_state = None
+        config = config_from_wbpp(reference.spec.shape, params, reference_integration=True)
+        try:
+            fit_ln_catalogs_store(runtime, [reference, *[deferred_read(current[sid]) for sid in candidates if sid != best]],
+                config, cache=ln_catalog_cache, progress=progress, resolve=lambda deferred: read_view(deferred.source))
+            auxiliary = next(x for x in candidates if x != best)
+            candidate_state = prepare(reference, config, "ln_candidate.reference" + suffix, read_view(current[auxiliary]))
+            for source_id in candidates:
+                try:
+                    result = estimate(reference, read_view(current[source_id]), candidate_state, config, source_id,
+                                      "ln_candidate.model" + suffix)
+                except _InvalidEstimate as invalid:
+                    raise GlassAPIError("invalid_ln_model", str(invalid.estimate.reason)) from invalid
+                candidate_models.append(result.model)
+            combined, _ = integrate(candidates, candidate_models, output / stem, reference_build=True)
+            old_reference = reference
+            reference = read_view(combined.pixel_handle)
+            protected_reads.discard(old_reference.identity)
+            protected_reads.add(reference.identity)
+            for handle in combined.outputs.values():
+                runtime.discard(handle)
+            for source_id, model in zip(candidates, candidate_models, strict=True):
+                _model_artifact(runtime, ln_directory, "candidate_" + source_id + suffix, model)
+            progress("ln_reference", "succeeded", {"selection": selection, "audit": combined.audit})
+        except (GlassAPIError, IntegrationDataError, LNDataError) as error:
+            if preview_number is not None or error.code not in ("invalid_ln_model", "integration_data_failed", "ln_data_failed"):
+                raise
+            progress("ln_reference", "failed", {"fallback_source_id": best, "error": str(error)})
+        finally:
+            if candidate_state is not None:
+                release_state(candidate_state)
+            for candidate_model in candidate_models:
+                release_model(candidate_model)
+        return reference
+
     models, included, failures, model_artifacts, normalized_images = [], list(eligible), [], {}, {}
-    if params.get("localNormalization", True):
+    supplied = context.get("supplied_ln_models")
+    if supplied is not None:
+        from glass.wbpp_registration_handoff import load_ln_model
+        models = [load_ln_model(runtime, source_id, supplied[source_id]) for source_id in included]
+        model_artifacts = {source_id: supplied[source_id] for source_id in included if supplied[source_id] is not None}
+        progress("local_normalization", "succeeded", {"reused_models": list(model_artifacts)})
+    elif params.get("localNormalization", True):
         decision = request.get("decisions", {}).get("ln_reference")
         if decision and "by_group" in decision:
             decision = decision["by_group"].get(context.get("group_id"))
             if decision:
                 decision = ({key: value for key, value in decision.items() if key != "valid"}
                             if decision.get("valid", True) else None)
-        bindings = {path: {"source_id": source_id, "path": registered[source_id]}
-                    for path, source_id in context.get("reference_path_source_ids", {}).items() if source_id in registered}
-        chosen = select_ln_reference(document, eligible, parameters=selection_params,
-                                     decision=decision, reference_bindings=bindings)
         ln_dir = output / "local_normalization"
         ln_dir.mkdir()
+        previews = {}
+        if decision is None and params.get("localNormalizationInteractiveMode") and context.get("decision_root"):
+            from glass.io.fits_io import write_fits_data
+            from glass.wbpp_interactive import await_decision
+
+            panel_dir = ln_dir / "previews"
+            panel_dir.mkdir()
+            candidates = []
+            measures = {row["source_id"]: row["metrics"] for row in document["rows"]}
+            for source_id in eligible:
+                candidate = panel_dir / (source_id + ".fits")
+                with store.acquire_host(read_view(current[source_id])) as image:
+                    write_fits_data(candidate, image)
+                candidates.append({"source_id": source_id, "preview_path": str(candidate),
+                                   "metrics": measures.get(source_id, {})})
+            def preview(source_ids):
+                key = tuple(source_ids)
+                if key not in previews:
+                    ordinal = len(previews) + 1
+                    selected = {"reference_source_ids": source_ids, "selection": "interactive_preview"}
+                    anchor = build_reference(source_ids, selected, ln_dir, preview_number=ordinal)
+                    path = panel_dir / f"reference_{ordinal}.fits"
+                    with store.acquire_host(anchor) as image:
+                        write_fits_data(path, image)
+                    measure = context.get("measure_reference_preview")
+                    try:
+                        metrics = (measure(anchor, f"LN-preview-{ordinal}", inherited=False)["ss"]
+                                   if measure is not None else {})
+                    except MeasurementError as error:
+                        raise GlassAPIError("ln_preview_measurement_failed", str(error)) from error
+                    previews[key] = (anchor, {"preview_path": str(path), "metrics": metrics})
+                return previews[key][1]
+
+            selected = await_decision(context["decision_root"], "ln_reference", eligible,
+                                      [{"group_id": context["group_id"], "candidates": candidates}], progress,
+                                      preview=preview)
+            context["interactive_ln_source_ids"] = selected
+            decision = {"source_ids": selected}
+        bindings = {path: {"source_id": source_id, "path": registered[source_id]}
+                    for path, source_id in context.get("reference_path_source_ids", {}).items() if source_id in registered}
+        reference_candidates = locked_color["ln_reference_candidates"] if locked_color else eligible
+        chosen = select_ln_reference(document, reference_candidates, parameters=selection_params,
+                                     decision=decision, reference_bindings=bindings)
         candidates = list(chosen.get("reference_source_ids", []))
         if chosen.get("references"):
             candidates = []
@@ -733,49 +840,15 @@ def _normalize_integrate_store(eligible, registered, measured, document, params,
                     source_id = "external_ln_" + str(index)
                     imported_reference(item, source_id, ln_dir)
                 candidates.append(source_id)
-        best = candidates[0]
-        reference = read_view(current[best])
-        protected_reads.add(reference.identity)
-        if len(candidates) > 1:
-            progress("ln_reference", "running", chosen)
-            candidate_models = []
-            candidate_state = None
-            config = config_from_wbpp(reference.spec.shape, params, reference_integration=True)
-            try:
-                fit_ln_catalogs_store(runtime,[reference,*[deferred_read(current[sid]) for sid in candidates if sid != best]],config,
-                    cache=ln_catalog_cache,progress=progress,resolve=lambda deferred: read_view(deferred.source))
-                auxiliary = next(x for x in candidates if x != best)
-                state = candidate_state = prepare(reference, config, "ln_candidate.reference", read_view(current[auxiliary]))
-                for source_id in candidates:
-                    try:
-                        result = estimate(reference, read_view(current[source_id]), state, config, source_id, "ln_candidate.model")
-                    except _InvalidEstimate as invalid:
-                        raise GlassAPIError("invalid_ln_model", str(invalid.estimate.reason)) from invalid
-                    candidate_models.append(result.model)
-                combined, _ = integrate(candidates, candidate_models, output / "ln_reference", reference_build=True)
-                old_reference = reference
-                reference = read_view(combined.pixel_handle)
-                protected_reads.remove(old_reference.identity)
-                protected_reads.add(reference.identity)
-                for handle in combined.outputs.values():
-                    runtime.discard(handle)  # Queued checkpoints retain their pre-discard capability.
-                # Failed attempts have no pending candidate-model writes to
-                # delete or recreate. All numerical file-boundary metadata
-                # already lives in the generated models before this export.
-                for source_id, model in zip(candidates, candidate_models, strict=True):
-                    _model_artifact(runtime, ln_dir, "candidate_" + source_id, model)
-                progress("ln_reference", "succeeded", {"selection": chosen, "audit": combined.audit})
-            except (GlassAPIError, IntegrationDataError, LNDataError) as error:
-                if error.code not in ("invalid_ln_model", "integration_data_failed", "ln_data_failed"):
-                    raise
-                progress("ln_reference", "failed", {"fallback_source_id": best, "error": str(error)})
-            finally:
-                if candidate_state is not None:
-                    release_state(candidate_state)
-                for candidate_model in candidate_models:
-                    release_model(candidate_model)
+        cached = previews.get(tuple(candidates))
+        reference = cached[0] if cached is not None else build_reference(candidates, chosen, ln_dir)
+        if cached is not None:
+            progress("ln_reference", "succeeded", {"selection": chosen, "reused_preview": cached[1]["preview_path"]})
+        for anchor, _ in previews.values():
+            if anchor.identity != reference.identity:
+                protected_reads.discard(anchor.identity)
         ln_window = 1 if request.get("options", {}).get("per_frame", False) else 16
-        if request.get('options', {}).get('adaptive_batches', False):
+        if request.get('options', {}).get('adaptive_batches', False) and len(reference.spec.shape) == 2:
             from glass.engine.wbpp_adaptive_batches import plan_batches
             from glass.engine.wbpp_star_detector import detector_workspace_estimate
             plan = plan_batches(store, tuple(reference.spec.shape), len(eligible),
@@ -833,7 +906,8 @@ def _normalize_integrate_store(eligible, registered, measured, document, params,
                 handles, _ = runtime.produce("ln_process:" + source_id, inputs,
                     {"pixels": (FrameKey(source_id, "ln_final.normalized", PROCESS_F32), FrameSpec(source.spec.shape, np.float32))},
                     producer, scratch_bytes=4, reclaim_output_on_pressure=True)
-                normalized_images[source_id] = runtime.checkpoint(handles["pixels"], ln_dir / (source_id + "_normalized.npy"))
+                normalized_images[source_id] = runtime.checkpoint(handles["pixels"], ln_dir / (source_id + "_normalized.npy"),
+                                                                  retention="final")
                 runtime.discard(handles["pixels"])
             if params.get("integrate", True) and weighting_mode not in ("DontCare", "CSVWeightsFile"):
                 # II measurement is per-frame and independent of later LN
@@ -874,7 +948,19 @@ def _normalize_integrate_store(eligible, registered, measured, document, params,
     # failure excludes only that source; original weighting and minWeight stay
     # in force for every retained input. Composite-reference fallback is unchanged.
     integration_exclusions = []
-    if weighting_mode not in ("DontCare", "CSVWeightsFile"):
+    if locked_color:
+        selected = locked_color["weights"]
+        models_by_source = dict(zip(included, models, strict=True))
+        if missing := [sid for sid in selected if sid not in models_by_source]:
+            raise GlassAPIError("color_normalization_failed",
+                                f"LocalNormalization failed for retained {locked_color['channel']} sources: "
+                                + ", ".join(missing))
+        for sid, model in models_by_source.items():
+            if sid not in selected and model is not None:
+                release_model(model)
+        included = list(selected)
+        models = [models_by_source[sid] for sid in included]
+    elif weighting_mode not in ("DontCare", "CSVWeightsFile"):
         from glass.wbpp_frame_isolation import partition_integration_measurements
         prior_models = dict(zip(included, models, strict=True))
         def measure_then_release(sid, model):
@@ -898,6 +984,11 @@ def _normalize_integrate_store(eligible, registered, measured, document, params,
     if len(included) < 3:
         raise GlassAPIError("insufficient_frames", "Not enough valid ImageIntegration measurements remain")
     result, artifacts = integrate(included, models, output / "integration")
+    if context.get("capture_color_selection") and not locked_color:
+        context["color_integration_selection"] = {
+            "weights": dict(zip(result.audit["active_frame_ids"], result.audit["normalized_weights"], strict=True)),
+            "rejection_group_frames": result.audit["auto_rejection_group_frames"],
+        }
     outputs = {name: artifact["path"] for name, artifact in artifacts.items()}
     progress("final_integration", "succeeded", {"outputs": outputs, "audit": result.audit})
     # Only actual final-II active sources can have a future DI pixel consumer.
@@ -907,10 +998,10 @@ def _normalize_integrate_store(eligible, registered, measured, document, params,
     if drizzle:
         runtime.demand.enter_phase("drizzle")
         for handle in context["drizzle_source_handles"].values():
-            if handle.identity not in drizzle_identities:
+            if handle.identity not in drizzle_identities and not context.get("retain_drizzle_sources"):
                 runtime.discard(handle)
         for source_id, handle in list(context.get("drizzle_grid_handles", {}).items()):
-            if source_id not in active_di:
+            if source_id not in active_di and not context.get("retain_drizzle_sources"):
                 runtime.discard(handle)
                 context["drizzle_grid_handles"].pop(source_id, None)
     else:
@@ -979,10 +1070,11 @@ def _normalize_integrate_store(eligible, registered, measured, document, params,
     if drizzle:
         # Source-provider early retirement may defer aliases retained elsewhere.
         # All PRE-SA sources have no future scientific consumers after DI.
-        for handle in context["drizzle_source_handles"].values():
-            runtime.discard(handle)
-        for handle in context.get("drizzle_grid_handles", {}).values():
-            runtime.discard(handle)
+        if not context.get("retain_drizzle_sources"):
+            for handle in context["drizzle_source_handles"].values():
+                runtime.discard(handle)
+            for handle in context.get("drizzle_grid_handles", {}).values():
+                runtime.discard(handle)
         for handle in handles.values():
             runtime.discard(handle)
     return {"outputs": outputs, "primary_output": "drizzle_pixels" if drizzle else "pixels",

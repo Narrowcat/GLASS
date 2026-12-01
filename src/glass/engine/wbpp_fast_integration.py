@@ -462,7 +462,7 @@ def integrate_fast_gpu(
     loader: Callable | None = None, weighting_scheme: int = 0,
     batch_size: int = 50, tile_rows: int = 64,
     generate_rejection_maps: bool = True, include_rejection_masks: bool = False,
-    registered_callback: Callable | None = None,
+    registered_callback: Callable | None = None, shared_alignment: Mapping[str, Mapping] | None = None,
 ) -> FastIntegrationResult:
     """Run WBPP's FI profile from original monochrome image pixels on CUDA.
 
@@ -505,6 +505,9 @@ def integrate_fast_gpu(
         raise FastIntegrationError("source_ids must be nonempty strings matching images")
     if len(set(identifiers)) != count:
         raise FastIntegrationError("source_ids must be unique")
+    if shared_alignment is not None and (not isinstance(shared_alignment, Mapping)
+            or set(shared_alignment) - set(identifiers)):
+        raise FastIntegrationError("Shared alignment must refer to this color plane's source identities")
     if reference_source_id is not None and (not isinstance(reference_source_id, str) or not reference_source_id):
         raise FastIntegrationError("reference_source_id must be a nonempty string or None")
     if registration_seeds is not None:
@@ -527,10 +530,10 @@ def integrate_fast_gpu(
     native = _native()
     reference = _load_plane(reference_image, loader, "reference image")
     reference_stats = source_statistics_gpu(reference)
-    framework = reference_catalog_gpu(reference)
-    original_framework = framework["stars"]
+    framework = reference_catalog_gpu(reference) if shared_alignment is None else None
+    original_framework = framework["stars"] if framework is not None else np.empty((0, 2))
     local_framework = original_framework
-    if len(local_framework) < 4:
+    if shared_alignment is None and len(local_framework) < 4:
         raise FastIntegrationError("FI reference has fewer than four usable reference stars")
     shape = reference.shape
     accumulator = native.FastIntegrationAccumulator(*shape)
@@ -587,6 +590,24 @@ def integrate_fast_gpu(
         # This GPU scan rejects nonfinite input before a failed-star outcome can
         # hide a numerical error. The registered statistics are measured later.
         source_statistics_gpu(source)
+        if shared_alignment is not None:
+            sid = identifiers[index]
+            if sid not in shared_alignment:
+                records.append({"source_id": sid, "input_index": index, "status": "failed",
+                                "error": "The shared alignment rejected the guide frame"})
+                continue
+            accepted = shared_alignment[sid]
+            registered = warp(source, accepted["matrix"], output_shape=shape,
+                              pixel_interpolation=4, clamping_threshold=.3).pixels
+            record = {key: accepted[key] for key in ("matrix", "inverse_matrix", "weight", "median_error", "peak_error")}
+            record.update(source_id=sid, input_index=index, status="pending", statistics=source_statistics_gpu(registered),
+                          audit={"actual_backend": "cuda", "alignment": "shared_cfa_guide",
+                                 "weighting_scheme": weighting_scheme, "pixel_interpolation": "Lanczos3"})
+            records.append(record)
+            pending.append((record, registered))
+            if len(pending) == batch_size:
+                finish_batch()
+            continue
         record = {"source_id": identifiers[index], "input_index": index, "status": "pending",
                   "previous_source_id": previous_source_id,
                   "previous_is_reference": previous_matrix is None,
@@ -671,7 +692,7 @@ def integrate_fast_gpu(
                "reference_source_id": reference_source_id, "weighting_scheme": weighting_scheme,
                "input_frames": count, "integrated_frames": integrated,
                "failed_frames": count - integrated, "batch_source_ids": batch_boundaries,
-               "alignment_scheduling": "input_order_latest_successful_predecessor",
+               "alignment_scheduling": "shared_cfa_guide" if shared_alignment is not None else "input_order_latest_successful_predecessor",
                "native_scheduling_note": "parallel native readers can change alignment predecessor order",
                "batch_size": batch_size, "tile_rows": tile_rows,
                "rejection": "winsorized", "sigma_low": 3., "sigma_high": 3.,

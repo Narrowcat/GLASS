@@ -34,6 +34,52 @@ class _NvmlPciInfo(ctypes.Structure):
     ]
 
 
+class _NvmlProcessInfoV3(ctypes.Structure):
+    _fields_ = [
+        ("pid", ctypes.c_uint),
+        ("usedGpuMemory", ctypes.c_ulonglong),
+        ("gpuInstanceId", ctypes.c_uint),
+        ("computeInstanceId", ctypes.c_uint),
+    ]
+
+
+def _windows_dwm_pids():
+    if os.name != "nt":
+        return set()
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL("kernel32", winmode=0x00000800)
+    snap = k32.CreateToolhelp32Snapshot(2, 0)
+    if snap == ctypes.c_void_p(-1).value:
+        return set()
+
+    class _PE32W(ctypes.Structure):
+        _fields_ = [
+            ("dwSize", wintypes.DWORD),
+            ("cntUsage", wintypes.DWORD),
+            ("th32ProcessID", wintypes.DWORD),
+            ("th32DefaultHeapID", ctypes.c_size_t),
+            ("th32ModuleID", wintypes.DWORD),
+            ("cntThreads", wintypes.DWORD),
+            ("th32ParentProcessID", wintypes.DWORD),
+            ("pcPriClassBase", wintypes.LONG),
+            ("dwFlags", wintypes.DWORD),
+            ("szExeFile", wintypes.WCHAR * 260),
+        ]
+
+    pids = set()
+    try:
+        entry = _PE32W()
+        entry.dwSize = ctypes.sizeof(_PE32W)
+        ok = k32.Process32FirstW(snap, ctypes.byref(entry))
+        while ok:
+            if entry.szExeFile.lower() == "dwm.exe":
+                pids.add(int(entry.th32ProcessID))
+            ok = k32.Process32NextW(snap, ctypes.byref(entry))
+    finally:
+        k32.CloseHandle(snap)
+    return pids
+
+
 def _pci(value):
     match = re.fullmatch(r"([0-9a-fA-F]{4,8}):([0-9a-fA-F]{2}):([0-9a-fA-F]{2})\.([0-7])", value)
     if not match:
@@ -74,6 +120,10 @@ class NvmlCapacity:
                     ctypes.c_void_p, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int),
                 ]
                 self._driver_model.restype = ctypes.c_int
+            self._display_active = getattr(self._library, "nvmlDeviceGetDisplayActive", None)
+            if self._display_active is not None:
+                self._display_active.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int)]
+                self._display_active.restype = ctypes.c_int
             self._pci_info = (
                 getattr(self._library, "nvmlDeviceGetPciInfo_v3", None)
                 or getattr(self._library, "nvmlDeviceGetPciInfo_v2", None)
@@ -82,6 +132,18 @@ class NvmlCapacity:
             if self._pci_info is not None:
                 self._pci_info.argtypes = [ctypes.c_void_p, ctypes.POINTER(_NvmlPciInfo)]
                 self._pci_info.restype = ctypes.c_int
+            self._gfx_procs = getattr(self._library, "nvmlDeviceGetGraphicsRunningProcesses_v3", None)
+            if self._gfx_procs is not None:
+                self._gfx_procs.argtypes = [
+                    ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint), ctypes.POINTER(_NvmlProcessInfoV3),
+                ]
+                self._gfx_procs.restype = ctypes.c_int
+            self._cmp_procs = getattr(self._library, "nvmlDeviceGetComputeRunningProcesses_v3", None)
+            if self._cmp_procs is not None:
+                self._cmp_procs.argtypes = [
+                    ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint), ctypes.POINTER(_NvmlProcessInfoV3),
+                ]
+                self._cmp_procs.restype = ctypes.c_int
             self._check(self._init(), "initialize")
             self._closed = False
             self._handle = ctypes.c_void_p()
@@ -120,11 +182,32 @@ class NvmlCapacity:
                 if self._driver_model(self._handle, ctypes.byref(current), ctypes.byref(pending)) == 0:
                     if current.value in (0, 1):
                         result["driver_model"] = "wddm" if current.value == 0 else "tcc"
+            if self._display_active is not None:
+                active = ctypes.c_int(-1)
+                if self._display_active(self._handle, ctypes.byref(active)) == 0 and active.value in (0, 1):
+                    result["display_active"] = bool(active.value)
             if self._pci_info is not None:
                 pci = _NvmlPciInfo()
                 if self._pci_info(self._handle, ctypes.byref(pci)) == 0:
                     result["pci_device_id"] = int(pci.pciDeviceId)
                     result["pci_subsystem_id"] = int(pci.pciSubSystemId)
+            if os.name == "nt" and (self._gfx_procs is not None or self._cmp_procs is not None):
+                gpu_pids = set()
+                for proc_fn in (self._gfx_procs, self._cmp_procs):
+                    if proc_fn is None:
+                        continue
+                    count = ctypes.c_uint(0)
+                    proc_fn(self._handle, ctypes.byref(count), None)
+                    if count.value > 0:
+                        cap_n = int(count.value) + 16
+                        buf = (_NvmlProcessInfoV3 * cap_n)()
+                        out_n = ctypes.c_uint(cap_n)
+                        if proc_fn(self._handle, ctypes.byref(out_n), buf) == 0:
+                            for idx in range(out_n.value):
+                                gpu_pids.add(int(buf[idx].pid))
+                dwm = _windows_dwm_pids()
+                if dwm:
+                    result["has_dwm"] = bool(gpu_pids & dwm)
             return result
 
     def close(self):
@@ -333,29 +416,76 @@ def _query_dxgi_local_memory():
     return adapters
 
 
+_OVER_RESERVATION_PROBE_CACHE = {}
+
+
+def _probe_wddm_over_reservation_fast(nvml_uuid, cuda_ordinal, threshold_bytes, granularity_bytes):
+    cached = _OVER_RESERVATION_PROBE_CACHE.get(nvml_uuid)
+    if cached is not None:
+        return dict(cached)
+    probe_bytes = ((int(threshold_bytes) + 4 * int(granularity_bytes)) // int(granularity_bytes)) * int(granularity_bytes)
+    t0 = time.monotonic()
+    try:
+        from glass.engine.wbpp_gpu import _backend
+        ctx = _backend().create_job_transfer_context(device_id=int(cuda_ordinal), reserved_gpu_bytes=probe_bytes)
+        t1 = time.monotonic()
+        ctx.close()
+        t2 = time.monotonic()
+        commit_s = round(t1 - t0, 4)
+        res = {
+            "probe_bytes": probe_bytes,
+            "commit_s": commit_s,
+            "total_s": round(t2 - t0, 4),
+            "fast": bool(commit_s <= 1.5),
+        }
+    except Exception as exc:
+        res = {
+            "probe_bytes": probe_bytes,
+            "error": str(exc),
+            "fast": False,
+        }
+    _OVER_RESERVATION_PROBE_CACHE[nvml_uuid] = dict(res)
+    return res
+
+
 def wddm_reservation_cap(
     physical_audit,
     *,
     dxgi_query=_query_dxgi_local_memory,
     cuda_luid_query=_query_cuda_device_luid,
+    over_reservation_probe=_probe_wddm_over_reservation_fast,
 ):
-    """Cap automatic WDDM arena reservation at DXGI local AvailableForReservation - 1 GiB.
+    """Bound automatic WDDM arena reservation using DXGI local budget/reservation.
 
     Matches NVML UUID -> CUDA driver LUID -> DXGI AdapterLuid and verifies PCI IDs
-    before applying the cap. Returns None on non-WDDM platforms/modes, and an
-    audit dict with ``cap_bytes`` (int or None plus ``reason``) under WDDM.
+    before applying the cap:
+    - Pure compute WDDM GPUs (``display_active is False`` and ``has_dwm`` not True,
+      e.g. secondary compute cards) use ``DXGI Budget - occupied - margin`` directly.
+    - Headless/IDD WDDM workstations where ``display_active is False`` but ``dwm.exe``
+      is present (which also happens when a primary desktop monitor enters DPMS standby)
+      run a one-time +256..384 MiB over-reservation commit probe: fast (<1.5 s) unlocks
+      ``DXGI Budget``, while slow (>1.5 s) falls back to ``AvailableForReservation``.
+    - Active display WDDM GPUs (``display_active is True``) use
+      ``AvailableForReservation - margin`` so ~1 GiB of non-pool CUDA/cuFFT
+      allocations stay strictly below WDDM's ~50% per-process reservation cliff.
     """
     physical = (physical_audit or {}).get("physical") if isinstance(physical_audit, dict) else None
     if not isinstance(physical, dict) or physical.get("driver_model") != "wddm":
         return None
     from glass.engine.wbpp_frame_store import GPU_ARENA_GRANULARITY
 
-    margin_bytes = 1024**3
+    nvml_total_hint = physical.get("total_bytes")
+    # Keep 1 GiB WDDM margin on >=12 GiB cards; scale to 512 MiB on 8 GiB cards.
+    margin_bytes = 1024**3 if (type(nvml_total_hint) is not int or nvml_total_hint >= 12 * 1024**3) else 512 * 1024**2
+    display_active = physical.get("display_active")
+    has_dwm = physical.get("has_dwm")
     nvml_uuid = physical.get("uuid")
     audit = {
         "nvml_uuid": nvml_uuid,
         "margin_bytes": margin_bytes,
         "granularity_bytes": GPU_ARENA_GRANULARITY,
+        "display_active": display_active if type(display_active) is bool else None,
+        "has_dwm": has_dwm if type(has_dwm) is bool else None,
     }
     if not isinstance(nvml_uuid, str) or not nvml_uuid.startswith("GPU-"):
         return {**audit, "cap_bytes": None, "reason": "missing_or_invalid_nvml_uuid"}
@@ -427,8 +557,31 @@ def wddm_reservation_cap(
         return {**audit, "cap_bytes": None, "reason": "dxgi_local_memory_unavailable"}
 
     avail_res = int(local["AvailableForReservation"])
-    raw_cap = avail_res - margin_bytes
-    cap_bytes = (raw_cap // GPU_ARENA_GRANULARITY) * GPU_ARENA_GRANULARITY if raw_cap > 0 else 0
-    if cap_bytes <= 0:
+    raw_res_cap = avail_res - margin_bytes
+    res_cap_bytes = (raw_res_cap // GPU_ARENA_GRANULARITY) * GPU_ARENA_GRANULARITY if raw_res_cap > 0 else 0
+
+    if display_active is False:
+        nvml_used = physical.get("used_bytes")
+        occupied_bytes = (
+            max(int(local["CurrentUsage"]), int(nvml_used))
+            if type(nvml_used) is int and nvml_used >= 0
+            else int(local["CurrentUsage"])
+        )
+        raw_budget = int(local["Budget"]) - occupied_bytes - margin_bytes
+        budget_cap = (raw_budget // GPU_ARENA_GRANULARITY) * GPU_ARENA_GRANULARITY if raw_budget > 0 else 0
+        if budget_cap > res_cap_bytes:
+            if has_dwm is True:
+                cliff_bytes = max(avail_res, dedicated // 2)
+                probe = over_reservation_probe(nvml_uuid, cuda_ordinal, cliff_bytes, GPU_ARENA_GRANULARITY)
+                audit["over_reservation_probe"] = probe
+                if probe.get("fast") is True:
+                    audit["policy"] = "dxgi_budget_probed_fast"
+                    return {**audit, "cap_bytes": budget_cap}
+            else:
+                audit["policy"] = "dxgi_budget_headless"
+                return {**audit, "cap_bytes": budget_cap}
+
+    if res_cap_bytes <= 0:
         return {**audit, "cap_bytes": None, "reason": "available_for_reservation_below_margin"}
-    return {**audit, "cap_bytes": cap_bytes}
+    audit["policy"] = "dxgi_available_for_reservation"
+    return {**audit, "cap_bytes": res_cap_bytes}

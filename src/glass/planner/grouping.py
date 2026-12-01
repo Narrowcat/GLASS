@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import math
 from collections import defaultdict
+from collections.abc import Mapping
 
 from glass.models import FrameGroup, FrameRecord
 
@@ -23,24 +24,32 @@ def group_frames(
     dark_exposure_tolerance_s: float | None = None,
     light_exposure_tolerance_s: float | None = None,
     grouping_keywords: tuple[str, ...] = (),
+    keyword_values: Mapping[str, Mapping[str, str]] | None = None,
+    partitions: Mapping[str, tuple] | None = None,
+    match_geometry: bool = True,
 ) -> list[FrameGroup]:
     """Group input frames, retaining the historical policy unless explicitly selected.
 
-    The WBPP profile implements raw, monochrome PRE groups without custom keywords.
-    It does not implement WBPP's separate POST groups or calibration algorithms.
+    The WBPP profile can compare the resolved keyword values for a processing
+    phase. Registration can also bring different POST input geometries onto
+    a common canvas.
     """
     if grouping_profile == WBPP_GROUPING_PROFILE:
-        if grouping_keywords:
+        if grouping_keywords and keyword_values is None:
             raise ValueError("wbpp-3.1.2 grouping does not support custom grouping keywords")
         dark_tolerance = _exposure_tolerance(dark_exposure_tolerance_s, default=10.0)
         light_tolerance = _exposure_tolerance(light_exposure_tolerance_s, default=2.0)
-        return _group_wbpp_frames(frames, dark_tolerance, light_tolerance)
+        return _group_wbpp_frames(frames, dark_tolerance, light_tolerance, keyword_values or {},
+                                  partitions or {}, match_geometry)
     if grouping_profile != LEGACY_GROUPING_PROFILE:
         raise ValueError(f"unsupported grouping_profile: {grouping_profile!r}")
     if (
         dark_exposure_tolerance_s is not None
         or light_exposure_tolerance_s is not None
         or grouping_keywords
+        or keyword_values is not None
+        or partitions is not None
+        or not match_geometry
     ):
         raise ValueError("grouping options require grouping_profile='wbpp-3.1.2'")
     return _group_legacy_frames(frames)
@@ -118,14 +127,16 @@ def _validate_wbpp_frames(frames: list[FrameRecord]) -> None:
             or frame.exposure_s <= 0
         ):
             raise ValueError(f"wbpp-3.1.2 grouping requires positive exposure for {frame.id}")
-        if any(frame.header_summary.get(key) for key in ("BAYERPAT", "CFAPATTERN")):
+        if (any(frame.header_summary.get(key) for key in ("BAYERPAT", "CFAPATTERN"))
+                and "cfa_pattern" not in frame.header_summary):
             raise ValueError(f"wbpp-3.1.2 grouping supports monochrome frames only: {frame.id}")
         if frame.header_summary.get("NAXIS3", 1) != 1:
             raise ValueError(f"wbpp-3.1.2 grouping supports single-channel frames only: {frame.id}")
 
 
 def _group_wbpp_frames(
-    frames: list[FrameRecord], dark_tolerance: float, light_tolerance: float
+    frames: list[FrameRecord], dark_tolerance: float, light_tolerance: float,
+    keyword_values: Mapping[str, Mapping[str, str]], partitions: Mapping[str, tuple], match_geometry: bool,
 ) -> list[FrameGroup]:
     _validate_wbpp_frames(frames)
     buckets: list[list[FrameRecord]] = []
@@ -135,8 +146,10 @@ def _group_wbpp_frames(
             first = bucket[0]
             if (
                 first.frame_type != frame.frame_type
-                or (first.width, first.height) != (frame.width, frame.height)
+                or match_geometry and (first.width, first.height) != (frame.width, frame.height)
                 or (first.binning_x, first.binning_y) != (frame.binning_x, frame.binning_y)
+                or keyword_values.get(first.id, {}) != keyword_values.get(frame.id, {})
+                or partitions.get(first.id) != partitions.get(frame.id)
             ):
                 continue
             if frame.frame_type in {"flat", "light"} and first.filter != frame.filter:
@@ -167,7 +180,14 @@ def _group_wbpp_frames(
             WBPP_GROUPING_PROFILE, first.frame_type, filt, exposure, first.camera,
             first.gain, first.offset, first.binning_x, first.binning_y, first.width, first.height,
         )
+        keywords = keyword_values.get(first.id, {})
+        if keywords:
+            key += (tuple(sorted(keywords.items())),)
+        if first.id in partitions:
+            key += (partitions[first.id],)
         warnings = ["grouping_profile=wbpp-3.1.2; raw monochrome PRE groups; no custom keywords"]
+        if keyword_values or not match_geometry:
+            warnings = ["grouping_profile=wbpp-3.1.2"]
         if len(temperatures) > 1:
             warnings.append("temperature readings merged: temperature is not a grouping key")
         groups.append(

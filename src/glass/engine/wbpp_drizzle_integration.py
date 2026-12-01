@@ -291,6 +291,7 @@ def integrate_drizzle_gpu(
     device_budget_bytes: int | None = None,
     transfer_context: Any | None = None,
     return_device: bool = False,
+    source_coordinate_scale: int = 1,
 ) -> DrizzleResult:
     """Integrate source drops using independent reference-grid metadata.
 
@@ -505,14 +506,23 @@ def integrate_drizzle_gpu(
                 if cfg.use_lut and vertices.size and not center.size:
                     raise DrizzleUnsupportedError("fast TPS drizzle requires independent center and right-edge midpoint mappings")
                 distortion = None if distortion_models is None else distortion_models[index]
-                device_grid = (None if distortion_grids is None else frame_scope.enter_context(distortion_grids.acquire(index))
+                device_grid = (None if distortion_grids is None or source_coordinate_scale != 1
+                               else frame_scope.enter_context(distortion_grids.acquire(index))
                                if callable(getattr(distortion_grids, "acquire", None)) else distortion_grids[index])
                 if device_grid is not None and not resident:
                     raise ValueError("device distortion grids require the resident path")
+                scaled_grid = None
+                if distortion is not None and source_coordinate_scale != 1:
+                    from glass.engine.wbpp_registration_gpu import distortion_grid
+
+                    scaled_grid = distortion_grid(distortion, reference_shape=tuple(shape))
+                    scaled_grid *= source_coordinate_scale
+                    scaled_grid += (source_coordinate_scale - 1) / 2
                 if distortion is not None and not resident:
                     if vertices.size or center.size or edge.size:
                         raise ValueError("provide either independent distortion models or explicit source mappings")
-                    geometry = distortion_geometry_gpu(distortion, reference_shape=tuple(shape), config=cfg)
+                    geometry = distortion_geometry_gpu(distortion, reference_shape=tuple(shape), config=cfg,
+                                                       grid=scaled_grid)
                     vertices = geometry.get("source_vertices", empty_f64)
                     center = geometry.get("source_centers", empty_f64)
                     edge = geometry.get("source_edge_centers", empty_f64)
@@ -520,7 +530,11 @@ def integrate_drizzle_gpu(
                     if (distortion is not None or device_grid is not None) and (vertices.size or center.size or edge.size):
                         raise ValueError("provide either independent distortion models or explicit source mappings")
                     workspace.begin_frame(source, transforms[index], norms, mask, cfa, a, b, options)
-                    if distortion is not None and device_grid is None and source_on_device:
+                    if scaled_grid is not None:
+                        if transfer_context is None:
+                            raise ValueError("Scaled CFA distortion requires a job transfer context")
+                        device_grid = transfer_context.upload(scaled_grid)
+                    elif distortion is not None and device_grid is None and source_on_device:
                         from glass.engine.wbpp_registration_gpu import distortion_grid_device
                         device_grid = distortion_grid_device(distortion, source, reference_shape=tuple(shape))
                     # The workspace owns its upload now; no previous CPU source survives

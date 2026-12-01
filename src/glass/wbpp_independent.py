@@ -20,7 +20,7 @@ import uuid
 
 from glass.api import (
     API_VERSION, GlassAPIError, JOB_FILE, _atomic_json, _atomic_text_chunks, _child_environment,
-    _now, _process_options, _read_json, _version,
+    _JobCancelled, _now, _process_options, _read_json, _version,
 )
 
 PROFILE = "wbpp-3.1.2-independent-cuda-raw-v1"
@@ -331,11 +331,51 @@ def _terminate_owned_worker(child) -> None:
                             f"Cannot confirm termination of owned worker tree {child.pid}: {error}") from error
 
 
-def run_job(request: Mapping[str, Any]) -> dict:
+def _cancel_path(output: Path, job_id: str) -> Path:
+    try:
+        identity = uuid.UUID(job_id)
+    except (ValueError, AttributeError, TypeError) as error:
+        raise GlassAPIError("invalid_job_id", "The independent job ID must be a UUID") from error
+    return output / f".glass-cancel-{identity}"
+
+
+def cancel_job(output_dir: str | Path, job_id: str) -> dict:
+    from glass.api import inspect_job
+
+    output = Path(output_dir).resolve()
+    path = _cancel_path(output, job_id)
+    job = inspect_job(output)
+    from glass.wbpp_batch import PROFILE as batch_profile
+    if job.get("profile") not in (PROFILE, batch_profile) or job.get("job_id") != job_id:
+        raise GlassAPIError("job_identity_mismatch", "The output directory belongs to a different job")
+    requested = job["status"] == "running"
+    if requested:
+        try:
+            with path.open("x", encoding="utf-8"):
+                pass
+        except FileExistsError:
+            pass
+    return {"api_version": API_VERSION, "status": job["status"], "job_id": job_id,
+            "output_dir": str(output), "cancellation_requested": requested}
+
+
+def run_job(request: Mapping[str, Any], *, controller_cancel: Path | None = None) -> dict:
     """Validate and run a single local job in a CUDA-owning child process."""
     from glass.wbpp_independent_contract import prepare_inputs
     started = time.monotonic()
+
+    def cancelled_before_worker():
+        return {"api_version": API_VERSION, "status": "cancelled", "output_dir": request.get("output_dir"),
+                "error": {"code": "cancelled", "message": "Stopped before starting the CUDA worker"},
+                "cancellation_cleanup": {"worker_started": False}}
+
+    if controller_cancel is not None and controller_cancel.is_file():
+        return cancelled_before_worker()
     prepared = prepare_inputs(request)
+    if controller_cancel is not None:
+        if controller_cancel.is_file():
+            return cancelled_before_worker()
+        prepared["controller_cancel"] = str(controller_cancel)
     normalized = prepared["request"]
     timeout = normalized["options"].get("timeout_seconds")
     if timeout is not None and timeout - (time.monotonic() - started) <= 0:
@@ -1034,9 +1074,20 @@ def _main() -> int:
     output = Path(prepared["request"]["output_dir"])
     job = json.loads((output / JOB_FILE).read_text(encoding="utf-8"))
     writer = _ProgressWriter(output / JOB_FILE, job)
-    progress = writer.progress
+    cancel_path = _cancel_path(output, job["job_id"]) if job.get("job_id") else None
+    controller_cancel = Path(prepared["controller_cancel"]) if prepared.get("controller_cancel") else None
 
+    def check_cancel():
+        if any(path is not None and path.is_file() for path in (cancel_path, controller_cancel)):
+            raise _JobCancelled("Stopped at a processing boundary")
+
+    def progress(stage, status, detail=None):
+        check_cancel()
+        writer.progress(stage, status, detail)
+
+    result = None
     try:
+        check_cancel()
         from glass.engine.wbpp_gpu import backend_status
         from glass.engine import wbpp_ln_estimator
         status = backend_status()
@@ -1060,8 +1111,27 @@ def _main() -> int:
                   "prepared_request_sha256": _hash(output / "prepared_request.json")})
         if prepared.get("execution_plan"):
             progress("execution_plan", "succeeded", prepared["execution_plan"])
-        job["result"] = _execute(prepared, output, progress)
-        job.update(status="succeeded", phase="complete")
+        result = _execute(prepared, output, progress)
+        check_cancel()
+        job["result"] = result
+        if failed := result.get("failed_groups"):
+            job.update(status="partial" if len(failed) < len(result["groups"]) else "failed", phase="complete",
+                       error={"code": "group_failed", "message": "One or more POST groups failed"})
+        else:
+            job.update(status="succeeded", phase="complete")
+    except _JobCancelled as error:
+        job.update(status="cancelled", error={"code": "cancelled", "message": str(error)})
+        cache = getattr(error, "terminal_cache", None)
+        if cache is None and result is not None:
+            cache = result.get("scheduler", {}).get("cache")
+        if cache is not None:
+            job["cancellation_cleanup"] = {key: cache[key] for key in (
+                "closed", "gpu_live_bytes", "ram_live_bytes", "transient_live_bytes",
+                "pinned_bytes", "queued_write_bytes") if key in cache}
+        if getattr(error, "runtime_shutdown_error", None) is not None:
+            job.update(status="failed", error={"code": "cancellation_cleanup_failed",
+                                               "message": "Cancellation could not release all job resources"},
+                       runtime_shutdown_error=error.runtime_shutdown_error)
     except Exception as error:
         import traceback
         traceback.print_exc()

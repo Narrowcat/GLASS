@@ -54,6 +54,7 @@ _PARAMETERS = {
 _SELECTOR_FIELDS = {"image_type", "group_id", "filter", "binning", "exposure_s",
                     "width", "height", "source_path", "has_master"}
 _POST_PARAMETERS = {
+    "frameFilterConfig": {"type": "frame_filter_config", "default": None},
     "fastIntegrationData.enabled": {"type": "boolean", "default": False},
     "fastIntegrationData.manuallyChanged": {"type": "boolean", "default": False},
     "fastIntegrationData.saveRegisteredImages": {"type": "boolean", "default": False},
@@ -136,6 +137,12 @@ def group_override_schema(*, target: str = "native") -> dict[str, Any]:
             properties[name] = {"type": "string", "const": ""}
         elif spec["type"] == "template_id":
             properties[name] = {"type": "string", "description": "Explicit process_templates identifier, or empty to disable."}
+        elif spec["type"] == "frame_filter_config":
+            properties[name] = {"type": ["array", "null"], "maxItems": 6, "items": {
+                "type": "object", "additionalProperties": False, "required": ["key", "enabled", "value", "compareMode"],
+                "properties": {"key": {"enum": ["FWHM", "eccentricity", "PSFSignalWeight", "median", "numberOfStars", "custom"]},
+                    "enabled": {"type": "boolean"}, "value": {"type": "number"}, "compareMode": {"enum": [0, 1]},
+                    "formula": {"type": "string"}, "isCustomFormula": {"type": "boolean"}}}}
         else:
             properties[name] = {key: spec[key] for key in ("type", "minimum", "maximum") if key in spec}
         if "description" in spec:
@@ -190,6 +197,34 @@ def _selector(value: Any, allowed_types: tuple[int, ...], *, allow_mode: bool = 
     return deepcopy(value)
 
 
+def frame_filter_parameters(config):
+    """Translate the original FrameGroup table to the existing filter evaluator."""
+    from glass.engine.wbpp_frame_selection import validate_parameters
+
+    if config is None:
+        return {}
+    allowed = {"FWHM", "eccentricity", "PSFSignalWeight", "median", "numberOfStars", "custom"}
+    if not isinstance(config, list) or len(config) > len(allowed):
+        _fail("frameFilterConfig must be a list of distinct frame metrics")
+    values = {}
+    for row in config:
+        if not isinstance(row, dict) or set(row) - {"key", "enabled", "value", "compareMode", "formula", "isCustomFormula"}:
+            _fail("Unknown frameFilterConfig row fields")
+        metric = row.get("key")
+        if not isinstance(metric, str) or metric not in allowed or not {"enabled", "value", "compareMode"} <= row.keys():
+            _fail("frameFilterConfig requires distinct metrics with enabled, value and compareMode")
+        allowed.remove(metric)
+        for field in ("enabled", "value", "compareMode"):
+            values[f"frameSelection.{metric}.{field}"] = row[field]
+        if metric == "custom":
+            values["frameSelection.custom.formula"] = row.get("formula", "")
+    try:
+        validate_parameters(values)
+    except ValueError as error:
+        _fail(str(error))
+    return values
+
+
 def validate_group_overrides(value: Any, *, target: str = "native") -> list[dict[str, Any]]:
     """Validate a JSON list without changing native names or coercing values.
 
@@ -233,6 +268,8 @@ def validate_group_overrides(value: Any, *, target: str = "native") -> list[dict
                       "unsupported_group_parameter")
             if kind == "template_id" and (not isinstance(val, str) or "\x00" in val):
                 _fail("ccData.CCTemplate must be a process_templates identifier")
+            if kind == "frame_filter_config":
+                frame_filter_parameters(val)
             normalized[name] = deepcopy(val)
         if normalized.get("forceNoDark") is True:
             if normalized.get("optimizeMasterDark") is True or normalized.get("overrideDark") is not None:

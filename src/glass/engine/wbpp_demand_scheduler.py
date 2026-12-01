@@ -161,7 +161,7 @@ class DemandScheduler:
         for handle, future in zip(chosen, futures, strict=True):
             self._futures[handle.identity] = (handle, future)
             self._future_tiers[handle.identity] = "device"
-        host_futures = self.store.prefetch_device(host_chosen, speculative=True, tier="host")
+        host_futures = self.store.prefetch_device(host_chosen, speculative=True, tier="host") if host_chosen else ()
         for handle, future in zip(host_chosen, host_futures, strict=True):
             self._futures[handle.identity] = (handle, future)
             self._future_tiers[handle.identity] = "host"

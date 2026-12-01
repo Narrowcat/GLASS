@@ -57,6 +57,30 @@ def group(prepared, kind):
     return next(g for g in prepared["groups"] if g["group_type"] == kind)
 
 
+def test_cfa_raw_uses_the_sensor_phase_at_the_cropped_origin(tmp_path):
+    req = request(tmp_path, overscanEnabled=True, overscanImageX0=1, overscanImageY0=0,
+                  overscanImageX1=319, overscanImageY1=256, localNormalization=False)
+    req["processing"] = {"cfa": {"output": "both"}}
+    root = Path(req["input_root"])
+    frames(root, "light", count=3, BAYERPAT="RGGB", XBAYROFF=1)
+    prepared = prepare_inputs(req)
+    assert prepared["manifest"]["frames"][0]["header_summary"]["cfa_pattern"] == "GRBG"
+    assert prepared["cfa_color"] == {"pattern": "RGGB", "output": "both"}
+    assert group(prepared, "light")["cfa_pattern"] == "RGGB"
+    assert prepared["request"]["options"]["scheduler"] == "global"
+    assert prepared["execution_plan"]["stages"]["debayer"]
+
+
+def test_cfa_rejects_mixed_sensor_phases(tmp_path):
+    req = request(tmp_path)
+    req["processing"] = {"cfa": {}}
+    root = Path(req["input_root"])
+    frames(root, "light", count=2, BAYERPAT="RGGB")
+    frames(root, "flat", count=3, exposure=2, BAYERPAT="BGGR")
+    with pytest.raises(IndependentContractError, match="one Bayer phase"):
+        prepare_inputs(req)
+
+
 def test_request_normalizes_without_loading_native_modules_or_mutating_input(tmp_path):
     req = request(tmp_path)
     before = deepcopy(req)
@@ -74,7 +98,8 @@ def test_schema_exposes_shared_protocol_and_every_required_explicit_control(tmp_
     assert properties["api_version"] == {"type": "string", "const": "1"}
     native = properties["wbpp_parameters"]
     assert set(native["required"]) == {"autocrop", "platesolve", "fitsCoordinateConvention", "pixelInterpolation"}
-    assert set(native["properties"]) == set(validate_request(request(tmp_path))["wbpp_parameters"])
+    assert {name for name, spec in native["properties"].items() if spec["default"] is not None} == set(
+        validate_request(request(tmp_path))["wbpp_parameters"])
     assert native["properties"]["pixelInterpolation"]["enum"] == list(range(11))
     assert "const" not in native["properties"]["pixelInterpolation"]
     assert "const" not in native["properties"]["maxStars"]

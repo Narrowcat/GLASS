@@ -35,6 +35,7 @@ _SCALAR_NAMES = {
     "boolean": """
         smartNamingOverride detectMasterIncludingFullPath generateRejectionMaps
         preserveWhiteBalance groupingKeywordsEnabled overscanEnabled
+        autoIntegrationMode detectMasterIncludingFullPath
         flatsLargeScaleRejection lightsLargeScaleRejectionHigh
         lightsLargeScaleRejectionLow imageRegistration linearPatternSubtraction
         subframeWeightingEnabled localNormalization localNormalizationInteractiveMode

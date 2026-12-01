@@ -996,5 +996,5 @@ void glass_wbpp_register_device_tensor(py::module_& module) {
     result["observed_capacity_delta_bytes"]=before>after?before-after:0;
     result["allocation_scope"]="CUDA context setup; later kernel local memory remains driver-managed";
     return result;
-  },py::arg("device_id")=0,py::arg("required_stack_bytes")=32768);
+  },py::arg("device_id")=0,py::arg("required_stack_bytes")=1024);
 }

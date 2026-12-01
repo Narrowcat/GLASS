@@ -502,7 +502,7 @@ class FrameStore:
         self._gpu_used = self._ram_used = self._transient_used = self._queued_bytes = 0
         self._arena_tail_reserve_bytes = (
             min(3 * 1024**3, self.gpu_budget_bytes // 8)
-            if reserve_gpu_arena and self.gpu_budget_bytes >= 24 * 1024**3
+            if reserve_gpu_arena and self.gpu_budget_bytes >= 4 * 1024**3
             else 0
         )
         self._prefetch_compute_reserve = 0
@@ -2413,7 +2413,10 @@ class FrameStore:
         """
         with self._cv:
             self._check_open()
-            entry = self._lookup(handle)
+            entry = self._lookup(handle, allow_discarded=True)
+            # The last consumer may retire a frame after lookahead queues it.
+            if entry.discarded:
+                return None
             if entry.device is not None and not entry.retiring:
                 return handle
             reserve = max(reserve_bytes, self._prefetch_compute_reserve, self._arena_tail_reserve_bytes)
@@ -2454,7 +2457,9 @@ class FrameStore:
     def _speculative_host(self, handle):
         with self._cv:
             self._check_open()
-            entry = self._lookup(handle)
+            entry = self._lookup(handle, allow_discarded=True)
+            if entry.discarded:
+                return None
             if entry.host is not None or entry.device is not None:
                 return handle
             if (entry.loading or entry.producer or entry.retiring or

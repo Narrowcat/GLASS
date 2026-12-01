@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from contextlib import ExitStack, contextmanager
+from dataclasses import replace
 import operator
 
 import numpy as np
@@ -56,7 +57,8 @@ def _prefetchable(store, handle):
 class LeasedDrizzleSources:
     """Acquire the immutable PRE-SA read view from the shared job catalog."""
 
-    def __init__(self, store, source_ids, handle_map, *, retire_after_use=False, prefetch_window=0):
+    def __init__(self, store, source_ids, handle_map, *, retire_after_use=False, prefetch_window=0, cfa_channel=None,
+                 alias=None):
         if type(retire_after_use) is not bool:
             raise ValueError("retire_after_use must be boolean")
         self.retire_after_use = retire_after_use
@@ -65,10 +67,14 @@ class LeasedDrizzleSources:
         self.store = store
         self.handles = tuple(handle_map[source_id] for source_id in source_ids)
         for source_id, handle in zip(source_ids, self.handles, strict=True):
-            if (handle.job_id != store.job_id or handle.key.source_id != source_id
-                    or handle.key.version != "post_cc.pre_sa.read"
+            original_id = source_id if cfa_channel is None else source_id.removesuffix("+" + "RGB"[cfa_channel])
+            if alias is not None:
+                original_id = source_id + "+" + alias
+            version = "post_cc.pre_sa.read" if cfa_channel is None else "cfa.drizzle.read"
+            if (handle.job_id != store.job_id or handle.key.source_id != original_id
+                    or handle.key.version != version
                     or handle.key.reader_profile != "xisf-default-f32"):
-                raise ValueError("Drizzle requires this job's post_cc.pre_sa.read / xisf-default-f32 handle")
+                raise ValueError(f"Drizzle requires this job's {version} / xisf-default-f32 handle")
             if np.dtype(handle.spec.dtype) != np.dtype(np.float32) or len(handle.spec.shape) not in (2, 3):
                 raise ValueError("Drizzle read-view handles must describe Float32 mono/RGB planes")
         if not self.handles:
@@ -198,7 +204,8 @@ class LeasedDrizzleMasks:
 class LeasedDrizzleGrids:
     """Acquire pre-evaluated Float64 TPS node grids from the shared job catalog."""
 
-    def __init__(self, store, source_ids, handle_map, *, retire_after_use=False, prefetch_window=0):
+    def __init__(self, store, source_ids, handle_map, *, retire_after_use=False, prefetch_window=0,
+                 cfa_channel=None):
         from glass.engine.wbpp_frame_store import FrameHandle
         if type(retire_after_use) is not bool:
             raise ValueError("retire_after_use must be boolean")
@@ -208,8 +215,9 @@ class LeasedDrizzleGrids:
         self.store = store
         self.handles = tuple(handle_map[source_id] for source_id in source_ids)
         for source_id, handle in zip(source_ids, self.handles, strict=True):
+            original_id = source_id if cfa_channel is None else source_id.removesuffix("+" + "RGB"[cfa_channel])
             if (not isinstance(handle, FrameHandle) or handle.job_id != store.job_id
-                    or handle.key.source_id != source_id or handle.key.version != "sa.tps.nodes"
+                    or handle.key.source_id != original_id or handle.key.version != "sa.tps.nodes"
                     or np.dtype(handle.spec.dtype) != np.dtype(np.float64)):
                 raise ValueError("Drizzle grid handle must identify this job's Float64 sa.tps.nodes")
         self.acquisitions = 0
@@ -348,6 +356,9 @@ def run_drizzle_integration(metadata, rejection_masks, model_by_id, reference_sh
         raise ValueError("shared Drizzle transport requires both frame_store and source_handles")
     config = config_from_wbpp({key.removeprefix("drizzleData."): value
                               for key, value in controls.items() if key.startswith("drizzleData.")})
+    if context.get("drizzle_cfa_pattern"):
+        config = replace(config, cfa_pattern=context["drizzle_cfa_pattern"],
+                         cfa_channel=context["drizzle_cfa_channel"])
     if type(workspace_reserved) is not bool or type(return_device) is not bool:
         raise ValueError("workspace_reserved and return_device must be boolean")
     if return_device and (frame_store is None or not workspace_reserved):
@@ -361,14 +372,18 @@ def run_drizzle_integration(metadata, rejection_masks, model_by_id, reference_sh
             sources = NormalizedDrizzleSources([context["calibrated"][x] for x in active], normalize_xisf_input_gpu)
         else:
             drizzle_prefetch = 6 if hasattr(frame_store, "prefetch_device") and len(set(active)) == len(active) else 0
-            sources = LeasedDrizzleSources(frame_store, active, source_handles, retire_after_use=True, prefetch_window=drizzle_prefetch)
+            retire = not context.get("retain_drizzle_sources")
+            sources = LeasedDrizzleSources(frame_store, active, source_handles, retire_after_use=retire,
+                                           prefetch_window=drizzle_prefetch, cfa_channel=context.get("drizzle_cfa_channel"),
+                                           alias=context.get("drizzle_source_alias"))
             models = LeasedDrizzleModels(frame_store, models)
             source_shape = tuple(sources.source_shape)
             channels = 1 if len(source_shape) == 2 else source_shape[0]
             if isinstance(rejection_masks, Mapping):
                 rejection_masks = LeasedDrizzleMasks(frame_store, active, rejection_masks, reference_shape, channels=channels, prefetch_window=drizzle_prefetch)
             if grid_handles and all(x in grid_handles for x in active):
-                distortion_grids = LeasedDrizzleGrids(frame_store, active, grid_handles, retire_after_use=True, prefetch_window=drizzle_prefetch)
+                distortion_grids = LeasedDrizzleGrids(frame_store, active, grid_handles, retire_after_use=retire,
+                    prefetch_window=drizzle_prefetch, cfa_channel=context.get("drizzle_cfa_channel", context.get("drizzle_grid_color_channel")))
             plan = drizzle_memory_requirements(tuple(reference_shape), source_shape[-2:], config=config,
                                                channels=channels, source_channels=channels,
                                                borrowed_rejection=callable(getattr(rejection_masks, "acquire", None)),
@@ -384,15 +399,22 @@ def run_drizzle_integration(metadata, rejection_masks, model_by_id, reference_sh
                 ownership.enter_context(rejection_masks)
             if distortion_grids is not None:
                 ownership.enter_context(distortion_grids)
+        matrices = np.asarray([solutions[x]["matrix"] for x in active])
+        cfa_scale = context.get("drizzle_cfa_scale", 1)
+        if cfa_scale != 1:
+            center = (cfa_scale - 1) / 2
+            mosaic_geometry = np.asarray([[cfa_scale, 0, center], [0, cfa_scale, center], [0, 0, 1]])
+            matrices = mosaic_geometry @ matrices
         result = integrate_drizzle_gpu(
             sources,
-            np.asarray([solutions[x]["matrix"] for x in active]), reference_shape=reference_shape,
+            matrices, reference_shape=reference_shape,
             **{name: metadata[name] for name in ("weights", "locations", "scales", "reference_locations", "pedestals")},
             rejection_masks=rejection_masks, models=models,
             distortion_models=[solutions[x].get("distortion_model") for x in active],
             **({"distortion_grids": distortion_grids} if distortion_grids is not None else {}),
             config=config, device_budget_bytes=device_budget, transfer_context=transfer_context,
             return_device=return_device,
+            **({"source_coordinate_scale": cfa_scale} if cfa_scale != 1 else {}),
         )
     result.audit["source_transport"] = sources.info()
     if return_device:

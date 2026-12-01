@@ -311,7 +311,7 @@ def registration_workspace_estimate(
             "matching_workspace_bytes": matching, "distortion_workspace_bytes": distortion,
             "bound_kind": "conservative_reservation_with_native_allocation_cap",
             "measured_peak": False, "includes_driver_context_storage": False,
-            "required_cuda_stack_bytes_per_thread": 32768 if settings.distortion_correction else 0,
+            "required_cuda_stack_bytes_per_thread": 1024 if settings.distortion_correction else 0,
             "effective_max_stars": effective_max_stars, "max_spline_nodes": nodes,
             "catalog_attempts": attempts, "vote_guarded_attempts": vote_guarded,
             "metadata_only": True, "image_transfer_bytes": 0,

@@ -242,3 +242,59 @@ def test_wddm_reservation_cap_rejects_failures_and_inconsistencies_with_reason()
     r5 = wddm_reservation_cap(audit, cuda_luid_query=ok_cuda,
                               dxgi_query=lambda: [_dxgi_entry(avail_res=1024**3)])
     assert r5['cap_bytes'] is None and r5['reason'] == 'available_for_reservation_below_margin'
+
+
+def test_wddm_reservation_cap_headless_probed_and_display_policies():
+    from glass.engine.wbpp_frame_store import GPU_ARENA_GRANULARITY
+    ok_cuda = lambda u: [{'ordinal': 0, 'uuid': u, 'luid': '128fded600000000', 'node_mask': 1}]
+
+    # 1. Pure compute GPU (display_active=False, has_dwm=False, e.g. secondary 4060 Ti): DXGI Budget - occupied - margin.
+    headless_audit = _wddm_audit(total_bytes=96 * 1024**3)
+    headless_audit['physical']['display_active'] = False
+    headless_audit['physical']['has_dwm'] = False
+    occupied = headless_audit['physical']['used_bytes']
+    r_headless = wddm_reservation_cap(
+        headless_audit,
+        cuda_luid_query=ok_cuda,
+        dxgi_query=lambda: [_dxgi_entry(avail_res=47 * 1024**3)],
+    )
+    expected_headless = ((100486086656 - occupied - 1024**3) // GPU_ARENA_GRANULARITY) * GPU_ARENA_GRANULARITY
+    assert r_headless['policy'] == 'dxgi_budget_headless'
+    assert r_headless['cap_bytes'] == expected_headless
+
+    # 2. IDD headless workstation (display_active=False, has_dwm=True, fast probe): unlocks DXGI Budget.
+    idd_audit = _wddm_audit(total_bytes=96 * 1024**3)
+    idd_audit['physical']['display_active'] = False
+    idd_audit['physical']['has_dwm'] = True
+    r_idd = wddm_reservation_cap(
+        idd_audit,
+        cuda_luid_query=ok_cuda,
+        dxgi_query=lambda: [_dxgi_entry(avail_res=47 * 1024**3)],
+        over_reservation_probe=lambda *_: {'fast': True, 'commit_s': 0.45},
+    )
+    assert r_idd['policy'] == 'dxgi_budget_probed_fast'
+    assert r_idd['cap_bytes'] == expected_headless
+
+    # 3. Primary desktop GPU in DPMS monitor standby (display_active=False, has_dwm=True, slow probe): falls back to reservation - margin.
+    dpms_audit = _wddm_audit(total_bytes=16 * 1024**3)
+    dpms_audit['physical']['display_active'] = False
+    dpms_audit['physical']['has_dwm'] = True
+    r_dpms = wddm_reservation_cap(
+        dpms_audit,
+        cuda_luid_query=ok_cuda,
+        dxgi_query=lambda: [_dxgi_entry(avail_res=8 * 1024**3)],
+        over_reservation_probe=lambda *_: {'fast': False, 'commit_s': 4.9},
+    )
+    assert r_dpms['policy'] == 'dxgi_available_for_reservation'
+    assert r_dpms['cap_bytes'] == 7 * 1024**3
+
+    # 4. Active display WDDM GPU (display_active=True, e.g. primary desktop RTX 5080): uses AvailableForReservation - margin.
+    disp_audit = _wddm_audit(total_bytes=16 * 1024**3)
+    disp_audit['physical']['display_active'] = True
+    r_disp = wddm_reservation_cap(
+        disp_audit,
+        cuda_luid_query=ok_cuda,
+        dxgi_query=lambda: [_dxgi_entry(avail_res=8 * 1024**3)],
+    )
+    assert r_disp['policy'] == 'dxgi_available_for_reservation'
+    assert r_disp['cap_bytes'] == 7 * 1024**3

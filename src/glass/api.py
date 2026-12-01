@@ -31,6 +31,10 @@ class GlassAPIError(ValueError):
         self.code = code
 
 
+class _JobCancelled(Exception):
+    """Internal cooperative cancellation across an owned worker's processing stages."""
+
+
 def _now() -> str:
     return datetime.now(UTC).isoformat()
 
@@ -350,7 +354,11 @@ def inspect_job(output_dir: str | Path) -> dict[str, Any]:
                         "phase", "completed_rows", "total_rows", "input_frames",
                         "active_frames", "elapsed_seconds",
                     )}
-            elif job.get("profile") != "wbpp-3.1.2-independent-cuda-raw-v1":
+            elif job.get("profile") in ("wbpp-3.1.2-independent-cuda-raw-v1", "wbpp-3.1.2-independent-batch-v1"):
+                from glass.wbpp_independent import _cancel_path
+                if job.get("job_id") and _cancel_path(root, job["job_id"]).is_file():
+                    job["cancellation_requested"] = True
+            else:
                 state = _read_json(root / "run" / "run_state.json")
                 job["progress"] = {key: state.get(key) for key in ("current_stage", "completed_stages")}
         except (OSError, ValueError, AttributeError, TypeError):
@@ -574,16 +582,127 @@ def wbpp_job_schema() -> dict[str, Any]:
     return {**hybrid_schema(), "wbpp_parameters": hybrid_parameter_schema()}
 
 
-def run_wbpp_independent_job(request: Mapping[str, Any]) -> dict[str, Any]:
+def run_wbpp_independent_job(request: Mapping[str, Any], *, controller_cancel: Path | None = None) -> dict[str, Any]:
     """Run the bounded experimental raw CUDA profile without PixInsight."""
-    if (request.get("processing") or {}).get("mode") == "align_masters":
+    mode = _independent_mode(request)
+    if mode == "batch":
+        from glass.wbpp_batch import run_batch
+        return run_batch(request)
+    if mode == "align_masters":
         from glass.wbpp_master_alignment import run_job as run_alignment_job
         return run_alignment_job(request)
     from glass.wbpp_independent import run_job as run_independent_job
-    return run_independent_job(request)
+    return (run_independent_job(request) if controller_cancel is None else
+            run_independent_job(request, controller_cancel=controller_cancel))
 
 
-def wbpp_independent_job_schema() -> dict[str, Any]:
-    """Return the independent profile's actual native-name parameter contract."""
+def preflight_wbpp_independent_job(request: Mapping[str, Any]) -> dict[str, Any]:
+    """Resolve the same input and execution plan that the independent worker uses."""
+    if _independent_mode(request) == "batch":
+        from glass.wbpp_batch import preflight_batch
+        return preflight_batch(request)
+    from glass.wbpp_independent_contract import prepare_inputs
+
+    prepared = prepare_inputs(request)
+    return {"api_version": API_VERSION, "status": "planned", **prepared}
+
+
+def inventory_wbpp_independent_frames(request: Mapping[str, Any]) -> dict[str, Any]:
+    """Inspect an editable raw frame list before the run has a complete input set."""
+    from glass.wbpp_independent_contract import prepare_inputs
+    from glass.wbpp_staged import MULTI_GROUP
+
+    if not isinstance(request, Mapping) or set(request) - {"api_version", "frames", "parameters", "cfa"}:
+        raise GlassAPIError("invalid_inventory", "Inventory requires version, frames and optional grouping parameters")
+    frames = request.get("frames")
+    if request.get("api_version") != API_VERSION or not isinstance(frames, list):
+        raise GlassAPIError("invalid_inventory", "Inventory requires version 1 and an ordered frame list")
+    supplied = request.get("parameters", {})
+    allowed = ("darkExposureTolerance", "lightExposureTolerance", "lightExposureTolerancePost",
+               "groupingKeywordsEnabled", "keywords", "imageRegistration", "detectMasterIncludingFullPath",
+               "fitsCoordinateConvention")
+    if not isinstance(supplied, dict) or set(supplied) - set(allowed):
+        raise GlassAPIError("invalid_inventory", "Only grouping parameters belong in an inventory request")
+    if not frames:
+        return {"api_version": API_VERSION, "status": "planned", "groups": [], "post_groups": [], "frames": []}
+    from tempfile import gettempdir
+    staging = Path(gettempdir()).resolve() / f"glass-inventory-{uuid.uuid4().hex}"
+    plan = prepare_inputs({
+        "api_version": API_VERSION,
+        "output_dir": str(staging),
+        "wbpp_parameters": {"autocrop": False, "platesolve": False, "fitsCoordinateConvention": 1,
+                            "pixelInterpolation": 4, "integrate": False, "localNormalization": False, **supplied},
+        "processing": {"mode": MULTI_GROUP, "frames": frames,
+                       **({"cfa": request["cfa"]} if "cfa" in request else {})},
+    }, inventory=True)
+    return {"api_version": API_VERSION, "status": "planned", "groups": plan["groups"],
+            "post_groups": plan["post_groups"], "frames": plan["manifest"]["frames"],
+            "rejected_frames": plan.get("rejected_frames", [])}
+
+
+def _independent_mode(request):
+    if not isinstance(request, Mapping):
+        raise GlassAPIError("invalid_request", "Independent request must be an object")
+    processing = request.get("processing")
+    return processing.get("mode") if isinstance(processing, Mapping) else None
+
+
+def cancel_wbpp_independent_job(output_dir: str | Path, job_id: str) -> dict[str, Any]:
+    """Request cancellation of an identified, running independent job."""
+    from glass.wbpp_independent import cancel_job
+
+    return cancel_job(output_dir, job_id)
+
+
+def wbpp_independent_job_products(output_dir: str | Path, *, export_fits: str | None = None,
+                                  export_final_fits: bool = False, group: str | None = None) -> dict[str, Any]:
+    """List published images and optionally export one or all final FITS products."""
+    from glass.wbpp_products import job_products
+
+    return job_products(output_dir, export_fits=export_fits, export_final_fits=export_final_fits, group=group)
+
+
+def wbpp_independent_job_schema(*, kind: str = "group") -> dict[str, Any]:
+    """Return a GLASS request schema without loading CUDA or any host application."""
+    if kind == "batch":
+        from glass.wbpp_batch import batch_schema
+        return batch_schema()
+    if kind != "group":
+        raise GlassAPIError("invalid_arguments", "Independent schema kind must be group or batch")
     from glass.wbpp_independent_contract import request_schema as independent_schema
-    return independent_schema()
+    from glass.wbpp_group_parameters import group_parameter_catalog
+
+    schema = independent_schema()
+    schema["x-glass-interface"] = {
+        "schema_kinds": ["group", "batch"],
+        "commands": {"inventory": "wbpp-independent-inventory",
+                     "preflight": "wbpp-independent-preflight", "run": "wbpp-independent-run",
+                     "status": "status", "event_detail": "job-event", "cancel": "wbpp-independent-cancel",
+                     "products": "wbpp-independent-products"},
+        "optional_export": {"format": "fits", "sample_types": ["float32", "float64"], "layouts": ["mono", "RGB"],
+                            "selection": ["one_product", "final_masters"]},
+        "batch": {"groups": "explicit", "shared_masters": "explicit", "shared_registration_reference": "manual"},
+        "multi_group": {"groups": "automatic_pre_post", "shared_masters": "build_once",
+                        "shared_registration_reference": "automatic_or_manual"},
+        "group_parameters": group_parameter_catalog(target="independent")["parameters"],
+        "independent_engine_limits": {
+            "raw_input": ["mono_uint16_fits", "bayer_uint16_fits", "rgb_uint16_fits",
+                          "mono_float32_fits", "bayer_float32_fits", "rgb_float32_fits",
+                          "mono_float64_fits", "bayer_float64_fits", "rgb_float64_fits",
+                          "mono_xisf", "bayer_xisf", "rgb_xisf"],
+            "single_group_raw_input": ["mono_uint16_fits", "bayer_uint16_fits"],
+            "multi_group_xisf_sample_formats": ["UInt8", "UInt16", "UInt32", "Float32", "Float64"],
+            "multi_group_xisf_compression": ["none", "zlib", "lz4", "lz4hc", "zstd"],
+            "rgb_fits_identification": ["COLORSPC=RGB", "CTYPE3=RGB"],
+            "rgb_calibration": {"light_layout": "planar_RGB", "matching_masters": ["mono", "RGB"],
+                                "raw_rgb_calibration_frames": False},
+            "fits_coordinate_conventions": {"single_group": [1], "multi_group": [1, 2]},
+            "cfa_debayer_methods": ["bilinear", "vng", "superpixel"],
+            "cfa_fast_integration": True, "cfa_drizzle": True, "cfa_camera_white_balance": True,
+            "cfa_multi_group_features": ["fast_integration", "drizzle", "camera_white_balance"],
+            "plate_solving": "pixinsight_host", "automatic_crop": "multi_group", "automatic_fast_integration": "multi_group",
+            "custom_grouping_keywords": "multi_group", "process_templates": ["CosmeticCorrection"],
+            "arbitrary_pipeline_hooks": False,
+        },
+    }
+    return schema

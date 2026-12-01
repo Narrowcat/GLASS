@@ -41,13 +41,17 @@ inline cudaError_t wbpp_registration_copy(void* destination,const void* source,
   return status;
 }
 inline void wbpp_registration_stack() {
+  // All KD-tree and quadtree distortion walks are iterative; CUDA's default
+  // 1024-byte stack suffices without reserving gigabytes of per-thread local memory.
+  constexpr std::size_t kMinStack = 1024;
   if(!wbpp_measurement_current_workspace&&!wbpp_registration_worker_stack_prepared){
-    wbpp_registration_checked(cudaDeviceSetLimit(cudaLimitStackSize,32768));
+    std::size_t current=0;wbpp_registration_checked(cudaDeviceGetLimit(&current,cudaLimitStackSize));
+    if(current<kMinStack)wbpp_registration_checked(cudaDeviceSetLimit(cudaLimitStackSize,kMinStack));
     return;
   }
   std::size_t size=0;wbpp_registration_checked(cudaDeviceGetLimit(&size,cudaLimitStackSize));
-  if(size<32768)throw std::runtime_error(
-      "registration_context_stack_not_prepared: reserve and configure a 32768-byte CUDA stack before admitting distortion");
+  if(size<kMinStack)throw std::runtime_error(
+      "registration_context_stack_not_prepared: reserve and configure a 1024-byte CUDA stack before admitting distortion");
 }
 
 // Capture allocation ownership, rather than looking up TLS during destruction:

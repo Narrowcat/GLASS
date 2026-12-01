@@ -10,6 +10,7 @@ from copy import deepcopy
 from dataclasses import asdict
 import math
 from pathlib import Path
+import re
 from typing import Any, Mapping
 
 from astropy.io import fits
@@ -39,9 +40,11 @@ _REQUIRED = {
 _FIXED = {
     **{name: value for name, value in _REQUIRED.items() if name != "pixelInterpolation"},
     "groupingKeywordsEnabled": False, "keywords": "",
+    "autoIntegrationMode": False, "detectMasterIncludingFullPath": False,
     "platesolveFallbackManual": False, "recombineRGB": False,
     "usePipelineScript": False, "usePipelineBuilderScript": False,
     "preserveWhiteBalance": False,
+    "imageSolverForceDefaults": False,
 }
 _DEFAULTS = {
     **_FIXED,
@@ -67,6 +70,8 @@ _DEFAULTS = {
     "subframeWeightingPreset": 1, "FWHMWeight": 5, "eccentricityWeight": 10,
     "SNRWeight": 20, "starsWeight": 0, "PSFSignalWeight": 0, "PSFSNRWeight": 0,
     "pedestal": 65,
+    "imageSolverRa": None, "imageSolverDec": None, "imageSolverObservationTime": None,
+    "imageSolverFocalLength": None, "imageSolverPixelSize": None,
     "darkExposureTolerance": 10.0, "lightExposureTolerance": 2.0,
     "lightExposureTolerancePost": 2.0,
     "minWeight": 0.05,
@@ -194,8 +199,8 @@ def _reference(value: Any, name: str, *, multiple: bool, cached: bool = False) -
         normalized = [_absolute_path(path, f"{name}.{path_key}") for path in paths]
         if len(set(normalized)) != len(normalized):
             _fail(f"{name} contains duplicate reference paths", "invalid_decision")
-        if any(Path(path).suffix.lower() not in _FITS_SUFFIXES | {".npy"} for path in normalized):
-            _fail(f"{name} supports only NPY or FITS reference images", "unsupported_reference")
+        if any(Path(path).suffix.lower() not in _FITS_SUFFIXES | {".npy", ".xisf"} for path in normalized):
+            _fail(f"{name} supports NPY, FITS and XISF reference images", "unsupported_reference")
         result[path_key] = normalized if multiple else normalized[0]
     if "by_group" in value:
         entries = value["by_group"]
@@ -309,7 +314,7 @@ def _overscan_parameters(parameters: dict[str, Any], shape=None) -> dict[str, An
         _fail(str(error), "invalid_parameter")
 
 
-def _parameters(value: Any) -> dict[str, Any]:
+def _parameters(value: Any, *, multi_group: bool = False) -> dict[str, Any]:
     try:
         provided = validate_parameters(value, target="wbpp")
     except WBPPParameterError as error:
@@ -317,18 +322,28 @@ def _parameters(value: Any) -> dict[str, Any]:
     missing = [name for name in _REQUIRED if name not in provided]
     if missing:
         _fail(
-            f"Explicit settings required: {missing}; independent raw input requires "
-            "autocrop=false, platesolve=false, fitsCoordinateConvention=1 (top-down), "
-            "and an explicit pixelInterpolation (native enum 0..10)",
+            f"Explicit settings required: {missing}; set the crop and plate-solving flags, "
+            "resolve the FITS orientation, and specify pixelInterpolation (native enum 0..10)",
             "explicit_parameter_required",
         )
     unsupported = sorted(set(provided) - set(_DEFAULTS))
     if unsupported:
         _fail(f"Unsupported independent WBPP parameters: {unsupported}", "unsupported_parameter")
     for name, expected in _FIXED.items():
+        if multi_group and name in ("autocrop", "groupingKeywordsEnabled", "keywords",
+                                    "autoIntegrationMode", "detectMasterIncludingFullPath",
+                                    "recombineRGB", "preserveWhiteBalance", "platesolve", "platesolveFallbackManual",
+                                    "imageSolverForceDefaults"):
+            continue
+        if multi_group and name == "fitsCoordinateConvention":
+            if provided.get(name) not in (1, 2):
+                _fail("The PixInsight host must resolve its global FITS orientation before launching GLASS",
+                      "input_orientation_required")
+            continue
         if name in provided and provided[name] != expected:
             _fail(f"Independent profile requires {name}={expected!r}", "unsupported_parameter")
-    parameters = {**deepcopy(_DEFAULTS), **provided}
+    parameters = {**{name: deepcopy(default) for name, default in _DEFAULTS.items() if default is not None},
+                  **provided}
     # This is a native WBPP diagnostic condition, even with weighting disabled.
     if parameters["integrate"] and parameters["subframesWeightsMethod"] == 2 and not parameters["localNormalization"]:
         _fail("PSF Scale SNR integration requires Local Normalization", "invalid_parameter")
@@ -368,11 +383,12 @@ def _parameters(value: Any) -> dict[str, Any]:
     return parameters
 
 
-def _decision_controls(parameters: dict[str, Any], decisions: dict[str, Any], *, fast_requested: bool = False) -> dict[str, Any]:
+def _decision_controls(parameters: dict[str, Any], decisions: dict[str, Any], *,
+                       fast_requested: bool = False, stop_after: str | None = None, allow_wait: bool = False) -> dict[str, Any]:
     result = deepcopy(decisions)
     p = parameters
     selection = p["frameSelectionEnabled"] and p["frameSelectionInteractive"]
-    if selection != ("frame_selection" in result):
+    if selection != ("frame_selection" in result) and not (selection and allow_wait):
         _fail("Enabled interactive frame selection requires decisions.frame_selection; other modes cannot consume it", "invalid_decision")
     if p["referenceImage"]:
         explicit = {"path": _absolute_path(p["referenceImage"], "referenceImage")}
@@ -382,7 +398,7 @@ def _decision_controls(parameters: dict[str, Any], decisions: dict[str, Any], *,
     registration = result.get("registration_reference")
     manual = p["bestFrameReferenceMethod"] == 0
     reference_required = (p["imageRegistration"] and not fast_requested) or (fast_requested and p["integrate"])
-    if reference_required and manual and not registration:
+    if stop_after != "frame_selection" and reference_required and manual and not registration:
         _fail("Manual registration requires referenceImage or decisions.registration_reference", "invalid_reference")
     if registration and not (manual or p["reuseLastReferenceFrames"]):
         _fail("An explicit registration reference requires Manual mode or reuseLastReferenceFrames", "invalid_reference")
@@ -390,7 +406,8 @@ def _decision_controls(parameters: dict[str, Any], decisions: dict[str, Any], *,
         _fail("AutoByKeyword requires bestFrameReferenceKeyword", "invalid_reference")
     normalization = result.get("ln_reference")
     explicit_ln = p["localNormalizationInteractiveMode"] or p["reuseLastLNReferenceFrames"]
-    if p["localNormalization"] and not fast_requested and p["localNormalizationInteractiveMode"] and not normalization:
+    if (stop_after not in ("frame_selection", "registration") and p["localNormalization"] and not fast_requested
+            and p["localNormalizationInteractiveMode"] and not normalization and not allow_wait):
         _fail("Interactive LN references require decisions.ln_reference", "invalid_reference")
     if normalization and not explicit_ln:
         _fail("Explicit LN references require interactive mode or reuseLastLNReferenceFrames", "invalid_reference")
@@ -406,13 +423,17 @@ def request_schema() -> dict[str, Any]:
     ``prepare_inputs`` and documented in ``x-runtime-constraints``.
     """
     from glass.engine.wbpp_cosmetic_template import config_schema
-    from glass.wbpp_staged import processing_schema
+    from glass.wbpp_staged import CONTINUATIONS, MULTI_GROUP, processing_schema
     catalog = parameter_schema(target="wbpp")["properties"]
     properties = {}
     for name, default in _DEFAULTS.items():
         prop = {key: deepcopy(value) for key, value in catalog[name].items() if key != "x-wbpp"}
         prop["default"] = deepcopy(default)
-        if name in _FIXED:
+        if name in _FIXED and name not in ("autocrop", "groupingKeywordsEnabled", "keywords",
+                                            "autoIntegrationMode", "detectMasterIncludingFullPath",
+                                            "recombineRGB", "preserveWhiteBalance",
+                                            "platesolve", "platesolveFallbackManual", "fitsCoordinateConvention",
+                                            "imageSolverForceDefaults"):
             prop["const"] = _FIXED[name]
         if name in _BOUNDS:
             prop["minimum"], prop["maximum"] = _BOUNDS[name]
@@ -449,8 +470,22 @@ def request_schema() -> dict[str, Any]:
         "title": "Independent CUDA raw WBPP request (experimental)",
         "type": "object", "additionalProperties": False,
         "required": ["api_version", "output_dir", "wbpp_parameters"],
-        "allOf": [{"if": {"not": {"properties": {"processing": {"properties": {"mode": {"const": "post_calibrated"}}, "required": ["mode"]}}, "required": ["processing"]}},
-                   "then": {"required": ["input_root"]}}],
+        "allOf": [
+            {"if": {"not": {"properties": {"processing": {"anyOf": [
+                {"properties": {"mode": {"enum": list(CONTINUATIONS)}}, "required": ["mode"]},
+                {"properties": {"mode": {"const": MULTI_GROUP}, "frames": {"minItems": 1}}, "required": ["mode", "frames"]},
+            ]}}, "required": ["processing"]}},
+             "then": {"required": ["input_root"]}},
+            {"if": {"not": {"properties": {"processing": {"properties": {"mode": {"const": MULTI_GROUP}}, "required": ["mode"]}}, "required": ["processing"]}},
+             "then": {"properties": {"wbpp_parameters": {"properties": {
+                 "autocrop": {"const": False}, "groupingKeywordsEnabled": {"const": False}, "keywords": {"const": ""},
+                 "autoIntegrationMode": {"const": False}, "detectMasterIncludingFullPath": {"const": False},
+                 "recombineRGB": {"const": False}, "preserveWhiteBalance": {"const": False},
+                 "platesolve": {"const": False}, "imageSolverForceDefaults": {"const": False},
+                 "platesolveFallbackManual": {"const": False}, "fitsCoordinateConvention": {"const": 1}}}}}},
+            {"if": {"properties": {"processing": {"properties": {"mode": {"const": MULTI_GROUP}}, "required": ["mode"]}}, "required": ["processing"]},
+             "then": {"properties": {"wbpp_parameters": {"properties": {"fitsCoordinateConvention": {"enum": [1, 2]}}}}}},
+        ],
         "properties": {
             "api_version": {"type": "string", "const": "1"},
             "input_root": {"type": "string", "minLength": 1, "description": "Absolute raw FITS input directory."},
@@ -500,6 +535,10 @@ def request_schema() -> dict[str, Any]:
                     "description": "R21: background bounded decode/upload when the admitted device working set fits; staged RAM transport otherwise. Requires no pixel conversion changes."},
                 "rolling_measurements": {"type": "boolean", "default": False,
                     "description": "R21 research: bounded IC/SS compute windows under adaptive_batches, preserving whole-group scalar finalization and frame selection."},
+                "interactive_decisions": {"type": "boolean", "default": False,
+                    "description": "A local controller will answer job-owned selection requests during a multi_group run."},
+                "pixinsight_plate_solver": {"type": "boolean", "default": False,
+                    "description": "The PixInsight host will solve the completed FITS products."},
                 "far_future_writeback": {"type": "string", "enum": ["auto", "on", "off"], "default": "auto",
                     "description": "Persist far-future Drizzle source views asynchronously after registration so RAM and VRAM remain available for LN and II."},
             }},
@@ -508,7 +547,8 @@ def request_schema() -> dict[str, Any]:
         "x-wbpp-equivalence": "not_certified",
         "x-runtime-constraints": [
             "Paths must be absolute and disjoint; output absent or empty.",
-            "Raw mono uint16 primary-HDU FITS only; at most one Light PRE group, or a master-only job.",
+            "Raw uint16 primary-HDU FITS; monochrome by default or Bayer with processing.cfa. At most one Light PRE group, or a master-only job.",
+            "FastIntegration execution requires the legacy raw scheduler. CFA and typed continuation modes use the global FrameStore.",
             "No-IC final weighting requires a separately supported registered-frame measurement path.",
             "Master groups contain 3..4096 frames; LinearFit requires at least five.",
             "Ordinary Light integration requires 3..4096 frames, LinearFit at least five; FastIntegration requires 1..4096 and Drizzle at least three.",
@@ -548,29 +588,58 @@ def validate_request(request: Mapping[str, Any]) -> dict[str, Any]:
         _fail(f"Unknown request fields: {sorted(unknown)}")
     if request.get("api_version") != "1":
         _fail("api_version must be the string '1'")
-    from glass.wbpp_staged import normalize_processing
+    from glass.wbpp_staged import CONTINUATIONS, MULTI_GROUP, normalize_processing
     processing = normalize_processing(request["processing"]) if "processing" in request else None
-    post = processing is not None and processing["mode"] == "post_calibrated"
+    post = processing is not None and processing["mode"] in CONTINUATIONS
+    explicit_multi = bool(processing and processing["mode"] == MULTI_GROUP and processing.get("frames"))
     input_value = request.get("input_root")
     if input_value is None and post:
         input_value = str(Path(processing["producer_manifests"][0]["path"]).parent)
+    if input_value is None and explicit_multi:
+        input_value = str(Path(processing["frames"][0]["path"]).parent)
     input_root = _absolute_path(input_value, "input_root")
     output_dir = _absolute_path(request.get("output_dir"), "output_dir")
-    if not post and (Path(output_dir).is_relative_to(Path(input_root)) or Path(input_root).is_relative_to(Path(output_dir))):
+    if not (post or explicit_multi) and (Path(output_dir).is_relative_to(Path(input_root)) or Path(input_root).is_relative_to(Path(output_dir))):
         _fail("input_root and output_dir must be disjoint directories")
-    parameters = _parameters(request.get("wbpp_parameters", {}))
+    parameters = _parameters(request.get("wbpp_parameters", {}),
+                             multi_group=bool(processing and processing["mode"] == MULTI_GROUP))
+    stop_after = (processing or {}).get("stop_after")
+    if stop_after == "registration" and not parameters["imageRegistration"]:
+        _fail("stop_after=registration requires the registration stage", "invalid_stage_input")
+    if stop_after == "local_normalization" and not parameters["localNormalization"]:
+        _fail("stop_after=local_normalization requires the local_normalization stage", "invalid_stage_input")
+    if processing and processing["mode"] in ("post_registered", "post_normalized"):
+        supplied = request.get("wbpp_parameters", {})
+        if supplied.get("imageRegistration") is True or supplied.get("frameSelectionEnabled") is True:
+            _fail("Registered continuation reuses fixed geometry and selected frames", "invalid_stage_input")
+        parameters.update(imageRegistration=False, frameSelectionEnabled=False, frameSelectionInteractive=False)
+        if processing["mode"] == "post_normalized":
+            if not (parameters["localNormalization"] and parameters["integrate"]):
+                _fail("Normalized continuation integrates using its completed LN models", "invalid_stage_input")
+            if parameters["localNormalizationGenerateImages"]:
+                _fail("Request normalized preview images on the LN producer job", "invalid_stage_input")
     templates = _templates(request.get("process_templates", {}))
     overrides = validate_group_overrides(request.get("group_overrides", []), target="independent")
     fast_requested = any(override["parameters"].get("fastIntegrationData.enabled", False) for override in overrides)
+    options = deepcopy(request.get("options", {}))
+    if not isinstance(options, dict):
+        _fail("options must be an object")
+    if "interactive_decisions" in options and (type(options["interactive_decisions"]) is not bool
+            or not processing or processing["mode"] != MULTI_GROUP):
+        _fail("Interactive decision transport requires a boolean option on a multi_group request")
+    if "pixinsight_plate_solver" in options and (type(options["pixinsight_plate_solver"]) is not bool
+            or not processing or processing["mode"] != MULTI_GROUP):
+        _fail("PixInsight plate solving requires a boolean host flag on a multi_group request")
+    if parameters["platesolve"] and not options.get("pixinsight_plate_solver", False):
+        _fail("Plate solving requires the PixInsight host controller", "pixinsight_host_required")
     from glass.wbpp_staged import stage_parameters
-    decisions = _decision_controls(stage_parameters(parameters, processing or {}), _decisions(request.get("decisions", {})), fast_requested=fast_requested)
+    decisions = _decision_controls(stage_parameters(parameters, processing or {}), _decisions(request.get("decisions", {})),
+                                  fast_requested=fast_requested, stop_after=stop_after,
+                                  allow_wait=options.get("interactive_decisions", False))
     for override in overrides:
         group_parameters = override["parameters"]
         if group_parameters.get("lightOutputPedestalLimit") == 0:
             _fail("Automatic pedestal limit must be greater than zero", "invalid_group_parameter")
-    options = deepcopy(request.get("options", {}))
-    if not isinstance(options, dict):
-        _fail("options must be an object")
     if processing is not None:
         options.setdefault("scheduler", "global")
         if options["scheduler"] != "global":
@@ -579,7 +648,8 @@ def validate_request(request: Mapping[str, Any]) -> dict[str, Any]:
             "tile_rows", "timeout_seconds", "device_cache_bytes", "host_cache_bytes",
             "gpu_memory_budget_bytes", "ram_memory_budget_bytes", "write_queue_bytes", "scheduler", "validation_internal_masks",
             "checkpoint_policy", "checkpoint_stages", "prefetch_workers", "writer_workers",
-            "far_future_writeback", "mover", "per_frame", "hash_inputs", "adaptive_batches", "adaptive_transfers", "rolling_measurements"}:
+            "far_future_writeback", "mover", "per_frame", "hash_inputs", "adaptive_batches", "adaptive_transfers",
+            "rolling_measurements", "interactive_decisions", "pixinsight_plate_solver"}:
         _fail("options accepts only tile_rows, timeout_seconds, device_cache_bytes, host_cache_bytes, "
               "gpu_memory_budget_bytes, ram_memory_budget_bytes, write_queue_bytes, scheduler and validation_internal_masks")
     tile_rows = options.get("tile_rows", 32)
@@ -594,6 +664,10 @@ def validate_request(request: Mapping[str, Any]) -> dict[str, Any]:
         if not valid_timeout:
             _fail("options.timeout_seconds must be finite and positive")
     cache_options = {}
+    if "interactive_decisions" in options:
+        cache_options["interactive_decisions"] = options["interactive_decisions"]
+    if "pixinsight_plate_solver" in options:
+        cache_options["pixinsight_plate_solver"] = options["pixinsight_plate_solver"]
     from glass.engine.wbpp_demand_scheduler import CHECKPOINT_STAGES
     global_only = {"checkpoint_policy", "checkpoint_stages", "prefetch_workers", "writer_workers", "far_future_writeback",
                    "mover", "per_frame", "hash_inputs", "adaptive_batches", "adaptive_transfers", "rolling_measurements"}
@@ -649,26 +723,197 @@ def validate_request(request: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def _raw_frame(path: Path, frame_id: str) -> FrameRecord:
+def _apply_frame_metadata(frame, metadata):
+    if not metadata:
+        return
+    if "image_type" in metadata:
+        frame.frame_type = metadata["image_type"]
+        frame.warnings = [warning for warning in frame.warnings if warning != "unknown frame type"]
+    if "filter" in metadata:
+        frame.filter = metadata["filter"].strip()
+    if "binning" in metadata:
+        frame.binning_x = frame.binning_y = metadata["binning"]
+    if "exposure_s" in metadata:
+        frame.exposure_s = float(metadata["exposure_s"])
+    frame.header_summary["explicit_wbpp_metadata"] = deepcopy(metadata)
+
+
+def _infer_panel_frame_type(frame):
+    if frame.frame_type == "unknown":
+        inferred = re.findall(r"(?<![a-z0-9])(?:master[-_ ]*)?(bias|dark|flat|light)s?(?![a-z0-9])",
+                              str(frame.path), re.IGNORECASE)
+        frame.frame_type = inferred[-1].casefold() if inferred else "light"
+        frame.warnings = [warning for warning in frame.warnings if warning != "unknown frame type"]
+
+
+def _master_metadata(frame, master, metadata, dark_bias_subtracted):
+    if not master:
+        return
+    from glass.wbpp_staged import MASTER_STATES
+
+    if frame.frame_type not in ("bias", "dark", "flat"):
+        _fail(f"An imported calibration Master must be Bias, Dark or Flat: {frame.path}", "invalid_input")
+    state = (metadata or {}).get("master_state") or {
+        "bias": "integrated", "dark": "bias_subtracted" if dark_bias_subtracted else "bias_included",
+        "flat": "calibrated"}[frame.frame_type]
+    if state not in MASTER_STATES[frame.frame_type]:
+        _fail(f"Invalid imported Master state for {frame.frame_type}: {state}", "invalid_input")
+    frame.header_summary["glass_master_state"] = state
+
+
+def _master_path_name(path, full_path):
+    return "master" in str(path if full_path else Path(path).name).casefold()
+
+
+def _cfa_settings(value, tags, *, autodetect=False, preserve_white_balance=False):
+    if value is False:
+        return None
+    if value is None and autodetect and tags:
+        value = {"pattern": "auto", "output": "rgb", "method": "vng"}
+    if value and preserve_white_balance and "preserve_white_balance" not in value:
+        return {**value, "preserve_white_balance": True}
+    return value
+
+
+def _record_cfa_settings(frame, config, header):
+    if config and frame.frame_type in ("flat", "light") and "cfa_pattern" in frame.header_summary:
+        frame.header_summary["glass_cfa"] = {**config, "pattern": frame.header_summary["cfa_pattern"]}
+        fields = [header.get("WB_" + channel) for channel in "RGB"]
+        if config.get("preserve_white_balance") and any(value is not None for value in fields):
+            try:
+                scales = [float(value) for value in fields]
+            except (TypeError, ValueError):
+                _fail(f"Incomplete camera white balance in {frame.path}", "invalid_input")
+            if not all(math.isfinite(scale) and 0 < scale <= 1024 for scale in scales):
+                _fail(f"Invalid camera white balance in {frame.path}", "invalid_input")
+            frame.header_summary["camera_white_balance"] = scales
+
+
+def _raw_xisf_frame(path, frame_id, *, cfa, metadata, detect_master_from_path, preserve_white_balance):
+    from glass.cpu.debayer import BAYER_PATTERNS, shift_bayer_pattern
+    from glass.metadata.header_map import as_int
+    from glass.metadata.xisf_reader import read_xisf_metadata
+
+    frame = read_xisf_metadata(path, frame_id, validate_extent=True)
+    header = frame.header_summary
+    rgb = header["XISF_CHANNELS"] == 3 and str(header["XISF_COLOR_SPACE"]).casefold() == "rgb"
+    if (header["XISF_CHANNELS"] != 1 and not rgb
+            or header["XISF_SAMPLE_FORMAT"] not in ("UInt8", "UInt16", "UInt32", "Float32", "Float64")):
+        _fail(f"Raw XISF requires real monochrome or RGB samples: {path}", "unsupported_input")
+    frame.path = str(path.resolve())
+    frame.warnings = [warning for warning in frame.warnings if warning == "unknown frame type"]
+    _apply_frame_metadata(frame, metadata)
+    _infer_panel_frame_type(frame)
+    if frame.warnings:
+        _fail(f"Invalid metadata in {path}: {frame.warnings}", "invalid_input")
+    tags = {str(header.get(key, "")).strip().upper()
+            for key in ("BAYERPAT", "CFAPATTERN", "PROPERTY:PCL:CFASourcePattern")} - {""}
+    if rgb and cfa:
+        _fail(f"An RGB XISF image cannot be demosaiced again: {path}", "invalid_input")
+    cfa = None if rgb else _cfa_settings(cfa, tags, autodetect=True, preserve_white_balance=preserve_white_balance)
+    if cfa:
+        if len(tags) > 1 or any(tag not in BAYER_PATTERNS for tag in tags):
+            _fail(f"Expected a single 2x2 Bayer pattern in {path}", "unsupported_input")
+        pattern = next(iter(tags), None) if cfa["pattern"] == "auto" else cfa["pattern"]
+        if tags and cfa["pattern"] != "auto" and tags != {pattern}:
+            _fail(f"Explicit Bayer pattern disagrees with the XISF header in {path}", "invalid_input")
+        if pattern is None and frame.frame_type in ("light", "flat"):
+            _fail(f"CFA light and flat frames require a Bayer header or an explicit pattern: {path}", "invalid_input")
+        if pattern is not None:
+            offsets = tuple(as_int(header.get(key, 0)) for key in ("XBAYROFF", "YBAYROFF"))
+            if any(value is None for value in offsets):
+                _fail(f"Bayer offsets must be integers in {path}", "invalid_input")
+            header["cfa_pattern"] = shift_bayer_pattern(pattern, *offsets)
+    master_header = any("master" in str(header.get(key, "")).casefold()
+                        for key in ("XISF_IMAGE_TYPE", "IMAGETYP", "FRAME", "OBSTYPE"))
+    master = (metadata or {}).get("is_master", frame.frame_type != "light"
+                                and (master_header or _master_path_name(path, detect_master_from_path)))
+    _master_metadata(frame, master, metadata, "B" in str(header.get("CALSTAT", "")).upper())
+    header["glass_pixel_format"] = "xisf_" + header["XISF_SAMPLE_FORMAT"].lower()
+    if rgb:
+        if frame.frame_type != "light" and not master:
+            _fail(f"RGB calibration inputs must be integrated Master images: {path}", "unsupported_input")
+        header["glass_rgb"] = True
+    _record_cfa_settings(frame, cfa, header)
+    return frame
+
+
+def _raw_frame(path: Path, frame_id: str, *, cfa=None, metadata=None, row_order=None,
+               detect_master_from_path=False, preserve_white_balance=False) -> FrameRecord:
+    if path.suffix.lower() == ".xisf" and row_order is not None:
+        return _raw_xisf_frame(path, frame_id, cfa=cfa, metadata=metadata, detect_master_from_path=detect_master_from_path,
+                               preserve_white_balance=preserve_white_balance)
+    pattern = None
+    reverse = False
     # Inspect the entire HDU structure, but never read pixel arrays here.
     with fits.open(path, memmap=True, do_not_scale_image_data=True) as hdus:
-        if len(hdus) != 1 or not isinstance(hdus[0], fits.PrimaryHDU):
+        if not isinstance(hdus[0], fits.PrimaryHDU) or row_order is None and len(hdus) != 1:
             _fail(f"Only single-primary-HDU raw FITS is supported: {path}", "unsupported_input")
         header = hdus[0].header
-        if header.get("NAXIS") != 2:
+        from glass.engine.wbpp_raw_reader import fits_reverse_rows, is_rgb_fits
+
+        rgb = row_order is not None and is_rgb_fits(header)
+        if header.get("NAXIS") != 2 and not rgb:
             _fail(f"Only two-dimensional mono raw FITS is supported: {path}", "unsupported_input")
-        if any(str(header.get(key, "")).strip() for key in ("BAYERPAT", "CFAPATTERN")):
+        if row_order is not None:
+            reverse = fits_reverse_rows(header, row_order == 2, use_roworder=True)
+        tags = {str(header.get(key, "")).strip().upper() for key in ("BAYERPAT", "CFAPATTERN")} - {""}
+        if rgb and cfa:
+            _fail(f"An RGB FITS image cannot be demosaiced again: {path}", "invalid_input")
+        cfa = None if rgb else _cfa_settings(cfa, tags, autodetect=row_order is not None, preserve_white_balance=preserve_white_balance)
+        if tags and cfa is None and row_order is None:
             _fail(f"CFA raw FITS is not supported: {path}", "unsupported_input")
-        if header.get("BITPIX") != 16 or header.get("BSCALE", 1) != 1 or header.get("BZERO", 0) != 32768:
+        if cfa is not None:
+            from glass.cpu.debayer import BAYER_PATTERNS, shift_bayer_pattern
+            if len(tags) > 1 or any(tag not in BAYER_PATTERNS for tag in tags):
+                _fail(f"Expected a single 2x2 Bayer pattern in {path}", "unsupported_input")
+            requested = cfa["pattern"]
+            pattern = next(iter(tags), None) if requested == "auto" else requested
+            if tags and requested != "auto" and tags != {requested}:
+                _fail(f"Explicit Bayer pattern disagrees with the FITS header in {path}", "invalid_input")
+            offsets = (header.get("XBAYROFF", 0), header.get("YBAYROFF", 0))
+            if any(type(offset) is not int for offset in offsets):
+                _fail(f"Bayer offsets must be integers in {path}", "invalid_input")
+            if pattern is not None:
+                pattern = shift_bayer_pattern(pattern, *offsets)
+                if reverse:
+                    pattern = shift_bayer_pattern(pattern, 0, int(header["NAXIS2"]) - 1)
+        unsigned = header.get("BITPIX") == 16 and header.get("BSCALE", 1) == 1 and header.get("BZERO", 0) == 32768
+        floating = header.get("BITPIX") in (-32, -64) and header.get("BSCALE", 1) == 1 and header.get("BZERO", 0) == 0
+        if not unsigned and not (row_order is not None and floating):
             _fail(f"Raw FITS must encode unsigned 16-bit samples: {path}", "unsupported_input")
-        if any("master" in str(header.get(key, "")).casefold() for key in ("IMAGETYP", "FRAME", "OBSTYPE")):
+        master_keyword = any("master" in str(header.get(key, "")).casefold() for key in ("IMAGETYP", "FRAME", "OBSTYPE"))
+        master_name = ("master" in path.name.casefold() if row_order is None else
+                       _master_path_name(path, detect_master_from_path))
+        if master_keyword and row_order is None:
             _fail(f"Already-master inputs are outside this raw profile: {path}", "unsupported_input")
-        if "master" in path.name.casefold() or header.get("PEDESTAL", 0) != 0:
-            _fail(f"Raw input has a master name or nonzero PEDESTAL: {path}", "unsupported_input")
+        dark_bias_subtracted = "B" in str(header.get("CALSTAT", "")).upper()
     frame = read_fits_metadata(path, frame_id)
+    _apply_frame_metadata(frame, metadata)
+    if row_order is not None:
+        _infer_panel_frame_type(frame)
+    master = (metadata or {}).get("is_master", frame.frame_type != "light" and (master_keyword or master_name))
+    if row_order is None and master_name or not master and header.get("PEDESTAL", 0) != 0:
+        _fail(f"Raw input has a master name or nonzero PEDESTAL: {path}", "unsupported_input")
     if frame.warnings:
         _fail(f"Invalid metadata in {path}: {frame.warnings}", "invalid_input")
     frame.path = str(path.resolve())
+    if row_order is not None:
+        frame.header_summary["glass_reversed_fits_rows"] = reverse
+        frame.header_summary["glass_pixel_format"] = "fits_uint16" if unsigned else f"fits_float{-header['BITPIX']}"
+        if rgb:
+            if frame.frame_type != "light" and not master:
+                _fail(f"RGB calibration inputs must be integrated Master images: {path}", "unsupported_input")
+            frame.header_summary["glass_rgb"] = True
+        frame.header_summary.update((key, header[key]) for key in ("PREOVSCW", "PREOVSCH") if key in header)
+        _master_metadata(frame, master, metadata, dark_bias_subtracted)
+    if cfa is not None:
+        if pattern is None and frame.frame_type in ("light", "flat"):
+            _fail(f"CFA light and flat frames require a Bayer header or an explicit pattern: {path}", "invalid_input")
+        if pattern is not None:
+            frame.header_summary["cfa_pattern"] = pattern
+        if row_order is not None:
+            _record_cfa_settings(frame, cfa, header)
     return frame
 
 
@@ -706,11 +951,25 @@ def _master_config(group: dict[str, Any], parameters: dict[str, Any], *, fast_en
     return config
 
 
-def _matching_calibration(group: dict[str, Any], groups: list[dict[str, Any]]) -> dict[str, str | None]:
+def _matching_calibration(group: dict[str, Any], groups: list[dict[str, Any]], *,
+                          keyword_order: tuple[str, ...] = ()) -> dict[str, str | None]:
     result: dict[str, str | None] = {"master_bias": None, "master_dark": None, "master_flat": None}
     if group["image_type"] not in (3, 4):
         return result  # WBPP never calibrates raw bias or dark frames.
-    candidates = [item for item in groups if item["size"] == group["size"] and item["binning"] == group["binning"]]
+    def same_size(item):
+        if "pre_overscan_size" in item and group.get("overscan", {}).get("overscanEnabled"):
+            return item["pre_overscan_size"] == group["size"] and item["shape"][-2:] == group["output_shape"]
+        return item["size"] == group["size"]
+
+    candidates = [item for item in groups if same_size(item) and item["binning"] == group["binning"]
+                  and (not item.get("rgb_input") or group.get("rgb_input"))]
+    candidates.sort(key=lambda item: not item.get("detected_master", False))
+    if keyword_order:
+        values = group["keywords"]
+        candidates = [item for item in candidates if all(values.get(key) == value
+                      for key, value in item.get("keywords", {}).items())]
+        candidates.sort(key=lambda item: (len(item["keywords"]), tuple(key in item["keywords"] for key in keyword_order)),
+                        reverse=True)
     bias = next((item for item in candidates if item["image_type"] == 1), None)
     p = group["parameters"]
     dark = None
@@ -723,7 +982,9 @@ def _matching_calibration(group: dict[str, Any], groups: list[dict[str, Any]]) -
                 _fail(f"Group {group['id']} has both an explicit Master {role} binding and overrideDark", "invalid_stage_input")
             dark = explicit
         elif override is not None:
-            dark = next(item for item in candidates if item["id"] == override["group_id"])
+            dark = next((item for item in candidates if item["id"] == override["group_id"]), None)
+            if dark is None:
+                _fail(f"Group {group['id']} has an incompatible Dark override", "invalid_group_parameter")
         else:
             # A Flat-only Master Dark is never matched to Lights.
             darks = [item for item in candidates if item["image_type"] == 2
@@ -739,14 +1000,39 @@ def _matching_calibration(group: dict[str, Any], groups: list[dict[str, Any]]) -
     if group["image_type"] == 4 and not p["forceNoFlat"]:
         override = p["overrideFlat"]
         flat = next((item for item in candidates if item["id"] == override["group_id"]), None) if override else next(
-            (item for item in candidates if item["image_type"] == 3 and item["filter"] == group["filter"]), None,
+            (item for item in candidates if item["image_type"] == 3 and item["filter"] == group["filter"]
+             and item.get("is_cfa") == group.get("is_cfa")), None,
         )
+        if override and flat is None:
+            _fail(f"Group {group['id']} has an incompatible Flat override", "invalid_group_parameter")
         if flat is not None:
             result["master_flat"] = flat["id"]
     return result
 
 
-def _resolve_decisions(decisions: dict[str, Any], groups: list[dict[str, Any]], frames: list[FrameRecord]) -> list[dict[str, str]]:
+def _validate_rgb_calibration(group, masters_by_id, parameters):
+    """Check actual bound master geometry before the CUDA calibration context."""
+    bindings = group["calibration"]
+    bound = {name: masters_by_id[identifier] for name, identifier in bindings.items() if identifier is not None}
+    overscan = parameters["overscanEnabled"]
+    crop = {"master_bias"} if overscan else set()
+    if overscan and not group.get("external_dark_bias_subtracted"):
+        crop.add("master_dark")
+    for name, master in bound.items():
+        expected = group["shape"] if name in crop else group["output_shape"]
+        if master["output_shape"][-2:] != expected:
+            _fail(f"RGB group {group['id']} requires {name} geometry {expected}, "
+                  f"got {master['output_shape'][-2:]}", "invalid_stage_input")
+    bias, dark = bound.get("master_bias"), bound.get("master_dark")
+    if (bias and dark and bias.get("rgb_input") and not dark.get("rgb_input")
+            and not group.get("external_dark_bias_subtracted")
+            and (overscan or group["parameters"]["optimizeMasterDark"])):
+        _fail(f"RGB group {group['id']} cannot subtract an RGB Master Bias from a mono Master Dark",
+              "invalid_stage_input")
+
+
+def _resolve_decisions(decisions: dict[str, Any], groups: list[dict[str, Any]], frames: list[FrameRecord],
+                       *, bound_paths=(), ambiguous_paths=()) -> list[dict[str, str]]:
     """Check binding identities while preserving the caller's ID/path choices."""
     ids = {frame.id for frame in frames if frame.frame_type == "light"}
     group_ids = {group["id"] for group in groups if group["image_type"] == 4}
@@ -766,6 +1052,10 @@ def _resolve_decisions(decisions: dict[str, Any], groups: list[dict[str, Any]], 
             _fail(f"{role} references IDs outside the Light input group", "invalid_reference")
         paths = binding.get("paths", []) if multiple else ([binding["path"]] if "path" in binding else [])
         for path in paths:
+            if path in ambiguous_paths:
+                _fail(f"{role} path identifies multiple retained frames; select a source_id: {path}", "invalid_reference")
+            if path in bound_paths:
+                continue
             if not Path(path).is_file():
                 _fail(f"Missing external {role} image: {path}", "invalid_reference")
             external.append({"role": role, "path": path})
@@ -782,9 +1072,23 @@ def _resolve_decisions(decisions: dict[str, Any], groups: list[dict[str, Any]], 
     return external
 
 
+def _check_cfa_references(external: list[dict[str, Any]]) -> None:
+    for item in external:
+        role = item["role"].partition(":")[0]
+        if role == "ln_reference":
+            _fail("CFA LocalNormalization references must identify frames in the job", "unsupported_reference")
+        if role == "registration_reference" and Path(item["path"]).suffix.lower() in _FITS_SUFFIXES:
+            header = fits.getheader(item["path"])
+            if any(str(header.get(key, "")).strip() for key in ("BAYERPAT", "CFAPATTERN")):
+                _fail("An external CFA registration reference must be a monochrome guide plane", "unsupported_reference")
+
+
 def _post_reference_bindings(decisions: dict[str, Any], post_groups: list[dict[str, Any]]) -> dict[str, Any]:
     """Unify reference scope while accepting older PRE IDs unambiguously."""
-    aliases = {pre: group["id"] for group in post_groups for pre in group["source_pre_group_ids"]}
+    aliases = {}
+    for group in post_groups:
+        for pre in group["source_pre_group_ids"]:
+            aliases.setdefault(pre, []).append(group["id"])
     result = deepcopy(decisions)
     for name in ("registration_reference", "ln_reference"):
         reference = result.get(name, {})
@@ -792,12 +1096,76 @@ def _post_reference_bindings(decisions: dict[str, Any], post_groups: list[dict[s
             continue
         canonical = {}
         for group_id, binding in reference["by_group"].items():
-            destination = aliases.get(group_id, group_id)
+            destinations = aliases.get(group_id, [group_id])
+            if len(destinations) != 1:
+                _fail(f"{name}.by_group requires a POST ID when PRE group {group_id} splits", "invalid_reference")
+            destination = destinations[0]
             if destination in canonical:
                 _fail(f"{name}.by_group has duplicate PRE/POST bindings for {destination}", "invalid_reference")
             canonical[destination] = binding
         reference["by_group"] = canonical
     return result
+
+
+def _detected_masters(frames, keywords, catalog):
+    from glass.metadata.header_map import as_int
+    from glass.wbpp_staged import image_spec
+
+    rows = []
+    for frame in frames:
+        if not (state := frame.header_summary.get("glass_master_state")):
+            continue
+        kind = frame.frame_type
+        image_type = _IMAGE_TYPES[kind]
+        spec = image_spec(frame.path, native_samples=True)
+        original_width, original_height = (as_int(frame.header_summary.get(key)) for key in ("PREOVSCW", "PREOVSCH"))
+        original_size = ({"pre_overscan_size": {"width": original_width, "height": original_height}}
+                         if kind == "flat" and original_width and original_height else {})
+        rows.append({"id": "M-" + frame.id, "mode": 1, "image_type": image_type, "group_type": kind,
+                     "filter": frame.filter or "", "binning": frame.binning_x,
+                     "size": {"width": frame.width, "height": frame.height}, "shape": spec["shape"],
+                     "output_shape": spec["shape"], "exposure_s": frame.exposure_s,
+                     "frame_ids": [], "source_frames": [{"id": frame.id, "source_path": frame.path}],
+                     "has_master": True, "detected_master": True, "is_cfa": "cfa_pattern" in frame.header_summary,
+                     "rgb_input": bool(frame.header_summary.get("glass_rgb")),
+                     "keywords": keywords.get(frame.id, {}), "warnings": list(frame.warnings),
+                     "parameters": {name: deepcopy(value["default"]) for name, value in catalog.items()
+                                    if image_type in value["image_types"] and 1 in value.get("group_modes", (1,))},
+                     "calibration_required": False,
+                     **original_size, "external_master": {"path": frame.path, "state": state, "spec": spec,
+                                         "exposure_s": frame.exposure_s}})
+    return rows
+
+
+def _calibration_identity(group):
+    shape = group["pre_overscan_size"] if "pre_overscan_size" in group else group["size"]
+    return (group["group_type"], group["binning"], (shape["height"], shape["width"]),
+            group["filter"] if group["image_type"] == 3 else None,
+            group["exposure_s"] if group["image_type"] == 2 else None,
+            tuple(sorted(group["keywords"].items())), bool(group.get("rgb_input")))
+
+
+def _cfa_partitions(frames):
+    partitions = {
+        frame.id: (settings["pattern"], settings.get("method", "bilinear"), settings["output"],
+                   tuple(settings.get("channels", "RGB")), settings.get("preserve_white_balance", False))
+        for frame in frames if (settings := frame.header_summary.get("glass_cfa"))
+    }
+    partitions.update((frame.id, ("RGB",)) for frame in frames if frame.header_summary.get("glass_rgb"))
+    return partitions
+
+
+def _cfa_group(frame, parameters, overscan):
+    from glass.cpu.debayer import shift_bayer_pattern
+
+    config = frame.header_summary.get("glass_cfa")
+    if config is None:
+        return None
+    config = deepcopy(config)
+    if overscan and parameters["overscanEnabled"]:
+        config["pattern"] = shift_bayer_pattern(config["pattern"], parameters["overscanImageX0"],
+                                                parameters["overscanImageY0"])
+    return config
 
 
 def _resolve_templates(templates: dict[str, Any], light_groups: list[dict[str, Any]]) -> list[dict[str, str]]:
@@ -830,7 +1198,7 @@ def _resolve_templates(templates: dict[str, Any], light_groups: list[dict[str, A
     return external
 
 
-def _execution_plan(parameters: dict[str, Any], groups: list[dict[str, Any]], light_groups: list[dict[str, Any]], decisions: dict[str, Any], post_groups: list[dict[str, Any]]) -> dict[str, Any]:
+def _execution_plan(parameters: dict[str, Any], groups: list[dict[str, Any]], light_groups: list[dict[str, Any]], decisions: dict[str, Any], post_groups: list[dict[str, Any]], *, stop_after: str | None = None) -> dict[str, Any]:
     """Metadata-only native stage decisions; science remains in the runner."""
     has_lights = bool(light_groups)
     regular = any(not group["parameters"]["fastIntegrationData.enabled"] for group in post_groups)
@@ -844,7 +1212,8 @@ def _execution_plan(parameters: dict[str, Any], groups: list[dict[str, Any]], li
     # Reuse validity is checked against the actual images by the runner; the
     # conservative plan retains measurements until that check can be made.
     global_ln_measurement = has_lights and parameters["localNormalization"]
-    measure = weights or best_reference or global_ln_measurement or (has_lights and parameters["frameSelectionEnabled"])
+    measure = weights or best_reference or global_ln_measurement or (
+        has_lights and (parameters["frameSelectionEnabled"] or stop_after == "frame_selection"))
     calibration = [{"group_id": group["id"], "enabled": group["calibration_required"],
                     "inherited_ic_metadata": group["calibration_required"] and parameters["subframeWeightingEnabled"]}
                    for group in light_groups]
@@ -866,13 +1235,13 @@ def _execution_plan(parameters: dict[str, Any], groups: list[dict[str, Any]], li
                                     if requested and not integrate else None})
     fast_active = any(item["effective"] for item in fast)
     drizzle = [{"group_id": group["id"], "requested": group["parameters"]["drizzleData.enabled"],
-                "effective": bool(integrate and group["parameters"]["drizzleData.enabled"]),
+                "effective": bool(integrate and not stop_after and group["parameters"]["drizzleData.enabled"]),
                 "requested_grid_size": group["parameters"]["drizzleData.gridSize"],
                 "effective_grid_size": 16}
                for group in post_groups]
     for item, group in zip(drizzle, post_groups, strict=True):
         item["skip_reason"] = (
-            "Drizzle requires integrate=true"
+            (f"Stops after {stop_after}" if stop_after else "Drizzle requires integrate=true")
             if item["requested"] and not item["effective"] else None
         )
         item["config"] = None
@@ -896,7 +1265,7 @@ def _execution_plan(parameters: dict[str, Any], groups: list[dict[str, Any]], li
                     for item in fast if item["requested"] and not item["effective"])
     return {
         "schema_version": 1, "master_only": not has_lights,
-        "native_engine": {"fastMode": False, "autoIntegrationMode": False},
+        "native_engine": {"fastMode": False, "autoIntegrationMode": parameters.get("autoIntegrationMode", False)},
         "stages": {
             "masters": any(group["image_type"] != 4 for group in groups),
             "calibration": any(item["enabled"] for item in calibration),
@@ -938,48 +1307,90 @@ def _execution_plan(parameters: dict[str, Any], groups: list[dict[str, Any]], li
     }
 
 
-def prepare_inputs(request: Mapping[str, Any]) -> dict[str, Any]:
+def prepare_inputs(request: Mapping[str, Any], *, inventory: bool = False) -> dict[str, Any]:
     """Read raw FITS headers, group them, and bind exact calibration dependencies.
 
     No output directory is created and no image pixels are loaded. Deterministic
     lexicographic absolute-path order defines the import order and tie breaks.
-    More than one Light PRE group is refused until POST grouping is implemented.
+    The multi_group mode explicitly enables a job-wide PRE and POST plan.
     """
     normalized = validate_request(request)
     processing = normalized.get("processing", {})
+    cfa = processing.get("cfa")
     if processing.get("mode") == "post_calibrated":
         from glass.wbpp_staged import prepare_post_inputs
         return prepare_post_inputs(normalized)
-    calibration_only = processing.get("mode") == "calibrate_only"
+    if processing.get("mode") in ("post_registered", "post_normalized"):
+        from glass.wbpp_registration_handoff import prepare_registered
+        return prepare_registered(normalized)
+    from glass.wbpp_staged import MULTI_GROUP
+    from glass.planner.wbpp_keywords import grouping_keyword_values, parse_grouping_keywords
+    multi_group = processing.get("mode") == MULTI_GROUP
+    calibration_only = processing.get("mode") == "calibrate_only" or processing.get("stop_after") == "calibration"
     root = Path(normalized["input_root"])
     if not root.is_dir():
         _fail(f"input_root is not a directory: {root}", "invalid_input")
     output = Path(normalized["output_dir"])
-    if output.exists() and (not output.is_dir() or any(output.iterdir())):
-        _fail("output_dir must not exist or must be an empty directory")
+    if not inventory and output.exists() and (not output.is_dir() or any(output.iterdir())):
+        _fail("output_dir must not exist or must be an empty directory", "output_exists")
     explicit = processing.get("frames", [])
     paths = ([Path(row["path"]) for row in explicit] if explicit else
              sorted(path for path in root.rglob("*") if path.is_file() and path.suffix.lower() in (_FITS_SUFFIXES | {".xisf"})))
     if not paths:
         _fail("input_root contains no raw FITS images", "invalid_input")
-    if any(path.suffix.lower() not in _FITS_SUFFIXES for path in paths):
-        _fail("This raw profile accepts FITS only; XISF inputs are not imported", "unsupported_input")
+    allowed_suffixes = _FITS_SUFFIXES | {".xisf"} if multi_group else _FITS_SUFFIXES
+    if not inventory and any(path.suffix.lower() not in allowed_suffixes for path in paths):
+        _fail("The selected processing mode does not accept one of the input formats", "unsupported_input")
     resolved = [path.resolve() for path in paths]
     if (not explicit and any(not path.is_relative_to(root) for path in resolved)) or len(set(resolved)) != len(resolved):
         _fail("Input links must remain inside input_root and may not duplicate frames", "invalid_input")
     if any(path.is_relative_to(output) for path in resolved):
         _fail("Explicit inputs cannot be inside the output directory", "invalid_input")
-    try:
-        frames = [_raw_frame(path, explicit[index-1]["source_id"] if explicit else f"F{index:06d}")
-                  for index, path in enumerate(resolved, start=1)]
-    except (OSError, TypeError) as exc:
-        _fail(f"Cannot read raw FITS metadata: {exc}", "invalid_input")
     parameters = normalized["wbpp_parameters"]
+    frames, rejected = [], []
+    for index, path in enumerate(resolved, start=1):
+        item = explicit[index - 1] if explicit else {}
+        source_id = item.get("source_id", f"F{index:06d}")
+        try:
+            if path.suffix.lower() not in allowed_suffixes:
+                _fail("The file is not a supported FITS or XISF image", "unsupported_input")
+            frames.append(_raw_frame(path, source_id, cfa=item.get("cfa", cfa),
+                row_order=parameters["fitsCoordinateConvention"] if multi_group else None,
+                detect_master_from_path=parameters["detectMasterIncludingFullPath"],
+                preserve_white_balance=parameters["preserveWhiteBalance"], metadata=item.get("metadata")))
+        except (OSError, TypeError, ValueError) as error:
+            if not inventory:
+                if isinstance(error, IndependentContractError):
+                    raise
+                kind = "XISF" if path.suffix.lower() == ".xisf" else "raw FITS"
+                _fail(f"Cannot read {kind} metadata: {error}", "invalid_input")
+            rejected.append({"source_id": source_id, "path": str(path), "message": str(error),
+                             "code": getattr(error, "code", "invalid_input")})
+    keyword_modes = {}
+    if multi_group and parameters["groupingKeywordsEnabled"]:
+        try:
+            keyword_modes = parse_grouping_keywords(parameters["keywords"])
+        except ValueError as error:
+            _fail(str(error), "invalid_grouping_keywords")
+    pre_keywords, post_keywords = grouping_keyword_values(frames, keyword_modes) if keyword_modes else ({}, {})
+    cfa_pattern = None
+    if cfa is not None and not multi_group:
+        from glass.cpu.debayer import shift_bayer_pattern
+        tiles = {f.header_summary["cfa_pattern"] for f in frames if "cfa_pattern" in f.header_summary}
+        if len(tiles) != 1:
+            _fail("CFA calibration requires one Bayer phase in the input images", "invalid_input")
+        cfa_pattern = tiles.pop()
+        if parameters["overscanEnabled"]:
+            cfa_pattern = shift_bayer_pattern(cfa_pattern, parameters["overscanImageX0"], parameters["overscanImageY0"])
+    cfa_partitions = _cfa_partitions(frames) if multi_group else None
     try:
         raw_groups = group_frames(
-            frames, grouping_profile=WBPP_GROUPING_PROFILE,
+            [frame for frame in frames if "glass_master_state" not in frame.header_summary],
+            grouping_profile=WBPP_GROUPING_PROFILE,
             dark_exposure_tolerance_s=parameters["darkExposureTolerance"],
             light_exposure_tolerance_s=parameters["lightExposureTolerance"],
+            keyword_values=pre_keywords if multi_group else None,
+            partitions=cfa_partitions,
         )
     except ValueError as exc:
         _fail(str(exc), "unsupported_input")
@@ -998,57 +1409,131 @@ def prepare_inputs(request: Mapping[str, Any]) -> dict[str, Any]:
             "shape": [raw.shape[1], raw.shape[0]], "exposure_s": raw.exposure_s,
             "frame_ids": list(raw.frames),
             "source_frames": [{"id": fid, "source_path": by_id[fid].path} for fid in raw.frames],
-            "has_master": False, "is_cfa": False, "warnings": list(raw.warnings),
+            "has_master": False, "is_cfa": cfa is not None and image_type in (3, 4), "warnings": list(raw.warnings),
             "parameters": {name: deepcopy(spec["default"]) for name, spec in catalog.items()
                            if image_type in spec["image_types"] and 1 in spec.get("group_modes", (1,))},
         }
-        if image_type != 4 and raw.group_type not in replaced_types:
+        if image_type != 4 and raw.group_type not in replaced_types and not (inventory or multi_group):
             descriptor["master_config"] = _master_config(descriptor, parameters)
         descriptor["overscan"] = _overscan_parameters(parameters, descriptor["shape"])
         descriptor["output_shape"] = (
             [parameters["overscanImageY1"] - parameters["overscanImageY0"], parameters["overscanImageX1"] - parameters["overscanImageX0"]]
             if parameters["overscanEnabled"] and image_type in (3, 4) else list(descriptor["shape"])
         )
-        descriptor["keywords"] = {}
+        if multi_group:
+            descriptor["rgb_input"] = bool(by_id[raw.frames[0]].header_summary.get("glass_rgb"))
+            config = _cfa_group(by_id[raw.frames[0]], parameters, descriptor["overscan"])
+            descriptor["is_cfa"] = config is not None
+            if config is not None:
+                descriptor.update(cfa_pattern=config["pattern"], cfa_color=config)
+        if descriptor["is_cfa"]:
+            if min(descriptor["output_shape"]) < 2:
+                _fail("CFA processing requires an image at least 2x2 after cropping", "invalid_input")
+            if descriptor.get("cfa_color", {}).get("method") == "vng" and min(descriptor["output_shape"]) < 5:
+                _fail("VNG requires a 5x5 neighborhood after cropping", "invalid_input")
+            if not multi_group:
+                descriptor["cfa_pattern"] = cfa_pattern
+        descriptor["keywords"] = pre_keywords.get(raw.frames[0], {})
         groups.append(descriptor)
+    if multi_group:
+        groups.extend(_detected_masters(frames, pre_keywords, catalog))
     light_groups = [group for group in groups if group["image_type"] == 4]
     if calibration_only and (not light_groups or not 1 <= len(light_groups[0]["frame_ids"]) <= 4096):
         _fail("calibrate_only requires 1..4096 Light frames")
-    if len(light_groups) > 1:
+    if len(light_groups) > 1 and not multi_group:
         _fail("At most one Light PRE group is supported; independent POST merging is not implemented", "unsupported_group")
     if processing.get("master_inputs"):
         from glass.wbpp_staged import prepare_masters
         if not light_groups:
             _fail("Explicit Masters currently require a Light calibration batch")
+        if multi_group and (len({tuple(group["shape"]) for group in light_groups}) != 1
+                or len({group["binning"] for group in light_groups}) != 1
+                or "flat" in active_masters and len({group["filter"] for group in light_groups}) != 1):
+            _fail("Shared external Master roles require compatible geometry, binning and Flat filter; "
+                  "use raw calibration groups for heterogeneous inputs", "invalid_stage_input")
         explicit_groups = prepare_masters({**processing, "master_inputs": active_masters}, light_groups[0], groups,
             hash_inputs=normalized.get('options', {}).get('hash_inputs', False))
         groups = [g for g in groups if g["group_type"] not in replaced_types] + explicit_groups
+    pre_by_source = {sid: group for group in light_groups for sid in group["frame_ids"]}
+    from dataclasses import replace
+    post_frames = []
+    for frame in frames:
+        if frame.frame_type != "light":
+            continue
+        if multi_group:
+            source_group = pre_by_source[frame.id]
+            height, width = source_group["output_shape"]
+            if source_group.get("cfa_color", {}).get("method") == "superpixel":
+                height, width = height // 2, width // 2
+            frame = replace(frame, width=width, height=height)
+        post_frames.append(frame)
     post_grouping = group_frames(
-        [frame for frame in frames if frame.frame_type == "light"],
+        post_frames,
         grouping_profile=WBPP_GROUPING_PROFILE,
         light_exposure_tolerance_s=parameters["lightExposureTolerancePost"],
+        keyword_values=post_keywords if multi_group else None,
+        partitions=cfa_partitions,
+        match_geometry=not (multi_group and parameters["imageRegistration"]),
     )
-    if len(post_grouping) > 1:
+    if len(post_grouping) > 1 and not multi_group:
         _fail("Light PRE group would split into multiple POST groups; independent POST splitting is not implemented", "unsupported_group")
     post_groups = []
-    for light in light_groups:
+    post_partitions = [(pre_by_source[row.frames[0]], row) for row in post_grouping] if multi_group else [
+        (group, None) for group in light_groups]
+    for light, bucket in post_partitions:
         post = {key: deepcopy(value) for key, value in light.items()
                 if key not in {"parameters", "master_config", "overscan"}}
         post.update(id=light["id"] + ":POST", mode=2, source_pre_group_ids=[light["id"]])
+        if bucket is not None:
+            post.update(id=bucket.group_id + ":POST", frame_ids=list(bucket.frames), exposure_s=bucket.exposure_s,
+                        shape=[bucket.shape[1], bucket.shape[0]], output_shape=[bucket.shape[1], bucket.shape[0]],
+                        size={"width": bucket.shape[0], "height": bucket.shape[1]},
+                        source_frames=[{"id": sid, "source_path": by_id[sid].path} for sid in bucket.frames],
+                        source_pre_group_ids=list(dict.fromkeys(pre_by_source[sid]["id"] for sid in bucket.frames)),
+                        keywords=post_keywords.get(bucket.frames[0], {}))
         post["parameters"] = {name: deepcopy(spec["default"]) for name, spec in catalog.items()
                               if 2 in spec.get("group_modes", (1,))}
         post_groups.append(post)
+    disabled_post = set(processing.get("disabled_post_source_ids", []))
+    if disabled_post:
+        if disabled_post - set(pre_by_source):
+            _fail("Disabled POST groups contain unknown Light frame IDs", "invalid_group_parameter")
+        for post in post_groups:
+            disabled_count = sum(sid in disabled_post for sid in post["frame_ids"])
+            if 0 < disabled_count < len(post["frame_ids"]):
+                _fail("The disabled group changed when rebuilding POST groups", "invalid_group_parameter")
+        post_groups = [post for post in post_groups if not set(post["frame_ids"]).issubset(disabled_post)]
+        if not post_groups and parameters["integrate"] and not calibration_only:
+            _fail("Enable at least one POST group for integration", "no_active_post_groups")
     applied = resolve_group_overrides(normalized["group_overrides"], groups + post_groups, target="independent")
     by_group = {group["id"]: group for group in groups + post_groups}
     for item in applied:
         by_group[item["group_id"]]["parameters"].update(item["parameters"])
-    fast_requested = bool(post_groups and post_groups[0]["parameters"]["fastIntegrationData.enabled"])
-    for group in light_groups:
-        group["master_config"] = _master_config(group, {**parameters, **({"integrate": False} if calibration_only else {})}, fast_enabled=fast_requested)
-    from glass.wbpp_staged import stage_parameters
-    normalized["decisions"] = _decision_controls(stage_parameters(parameters, processing), normalized["decisions"], fast_requested=fast_requested)
-    if light_groups and parameters["localNormalization"] and not fast_requested and not calibration_only:
-        shape = light_groups[0]["output_shape"]
+    if multi_group and parameters["autoIntegrationMode"]:
+        for post in post_groups:
+            controls = post["parameters"]
+            if len(post["frame_ids"]) >= 150 and not controls["fastIntegrationData.manuallyChanged"]:
+                controls["fastIntegrationData.enabled"] = True
+                post["automatic_fast_integration"] = True
+    fast_requested = any(post["parameters"]["fastIntegrationData.enabled"] for post in post_groups)
+    if cfa is not None and post_groups and not multi_group:
+        if fast_requested or any(post["parameters"]["drizzleData.enabled"] for post in post_groups):
+            _fail("CFA processing currently uses ordinary integration, without FI or Drizzle", "unsupported_parameter")
+    if (fast_requested and not multi_group and normalized["options"].get("scheduler", "legacy") == "global"
+            and parameters["integrate"] and not calibration_only):
+        _fail("Active FastIntegration requires the legacy raw scheduler", "unsupported_store_stage")
+    stop = processing.get("stop_after")
+    for group in post_groups if multi_group else light_groups:
+        operation = {**parameters, "integrate": False} if calibration_only or stop else parameters
+        group["master_config"] = _master_config(group, operation, fast_enabled=(
+            group["parameters"]["fastIntegrationData.enabled"] if multi_group else fast_requested))
+    from glass.wbpp_staged import apply_stop_after, stage_parameters
+    normalized["decisions"] = _decision_controls(stage_parameters(parameters, processing), normalized["decisions"],
+                                                 fast_requested=fast_requested, stop_after=stop,
+                                                 allow_wait=normalized["options"].get("interactive_decisions", False))
+    ln_groups = post_groups if multi_group else light_groups
+    for group in ln_groups if parameters["localNormalization"] and not fast_requested and not calibration_only else ():
+        shape = group["output_shape"]
         ln_scale = min(shape) / parameters["localNormalizationGridSize"]
         if not 32 <= ln_scale <= 8192:
             _fail("LN min(height,width)/localNormalizationGridSize must be in [32,8192]", "unsupported_group")
@@ -1058,15 +1543,17 @@ def prepare_inputs(request: Mapping[str, Any]) -> dict[str, Any]:
             _fail("LN min(height,width) must be at least max(256,2*effective_scale)", "unsupported_group")
         if shape[0] * shape[1] > 2**31 - 1:
             _fail("LN requires images with no more than 2^31-1 pixels", "unsupported_group")
-    if light_groups and parameters["linearPatternSubtraction"] and not calibration_only:
-        if min(light_groups[0]["output_shape"]) <= 257:
+    for group in light_groups if parameters["linearPatternSubtraction"] and not calibration_only else ():
+        if min(group["output_shape"]) <= 257:
             _fail("Linear pattern subtraction requires each output dimension >257", "unsupported_group")
-        if len(light_groups[0]["frame_ids"]) < 3:
+        if len(group["frame_ids"]) < 3:
             _fail("Linear pattern subtraction requires at least three frames for its integration reference", "unsupported_group")
+    masters_by_id = {group["id"]: group for group in groups if group["image_type"] != 4}
     for group in groups:
         if group.get("external_master"):
             continue
-        group["calibration"] = _matching_calibration(group, groups)
+        group["calibration"] = _matching_calibration(
+            group, groups, keyword_order=tuple(name for name, mode in keyword_modes.items() if "pre" in mode))
         dark = next((g for g in groups if g["id"] == group["calibration"]["master_dark"]), {})
         if dark.get("external_master", {}).get("state") == "bias_subtracted":
             group["external_dark_bias_subtracted"] = True
@@ -1076,31 +1563,55 @@ def prepare_inputs(request: Mapping[str, Any]) -> dict[str, Any]:
             group["calibration_required"] = parameters["overscanEnabled"] or any(group["calibration"].values())
             # No calibration dependencies means native IC is skipped entirely,
             # including pedestal and its built-in cosmetic correction.
+        if group.get("rgb_input"):
+            _validate_rgb_calibration(group, masters_by_id, parameters)
+    if multi_group and not inventory:
+        imported = {_calibration_identity(group) for group in groups if group.get("detected_master")}
+        used_masters = {identifier for group in groups for identifier in group.get("calibration", {}).values()}
+        groups = [group for group in groups if group["image_type"] == 4 or group.get("external_master")
+                  or _calibration_identity(group) not in imported or group["id"] in used_masters]
+        for group in groups:
+            if group["image_type"] != 4 and not group.get("external_master"):
+                group["master_config"] = _master_config(group, parameters)
     requested_decisions = deepcopy(normalized["decisions"])
     from glass.wbpp_staged import master_bindings
     bindings = master_bindings(groups, ignored_masters) if processing.get("master_inputs") else None
     normalized["decisions"] = _post_reference_bindings(normalized["decisions"], post_groups)
     external = _resolve_decisions(normalized["decisions"], groups + post_groups, frames)
+    if cfa is not None or any(group["is_cfa"] for group in post_groups):
+        light_paths = {frame.path for frame in frames if frame.frame_type == "light"}
+        _check_cfa_references([entry for entry in external if entry["path"] not in light_paths])
     external.extend(_resolve_templates(normalized["process_templates"], light_groups))
     external.extend({"role": g.get("explicit_role", g["group_type"]), "path": g["external_master"]["path"],
                      "expected_sha256": g["external_master"].get("sha256")} for g in groups if g.get("external_master"))
-    execution_plan = _execution_plan(stage_parameters(parameters, processing), groups, light_groups, normalized["decisions"], post_groups)
+    execution_plan = _execution_plan(stage_parameters(parameters, processing), groups, light_groups, normalized["decisions"], post_groups, stop_after=stop)
+    apply_stop_after(execution_plan, stop)
+    if cfa is not None or any(group["is_cfa"] for group in post_groups):
+        execution_plan["stages"]["debayer"] = bool(light_groups) and not calibration_only
     if calibration_only:
         for name in ("measurements", "formula_weights", "frame_selection", "bad_frame_rejection", "reference_selection", "registration", "local_normalization", "integration", "image_integration", "drizzle", "linear_pattern_subtraction", "cosmetic_correction"):
             execution_plan["stages"][name] = False
-        execution_plan["stages"]["ic_measurements"] = bool(light_groups and light_groups[0]["calibration_required"] and parameters["subframeWeightingEnabled"])
+        execution_plan["stages"]["ic_measurements"] = bool(cfa is None and
+            any(group["calibration_required"] for group in light_groups) and parameters["subframeWeightingEnabled"])
     manifest = {"schema_version": 1, "root": str(root), "frames": [to_jsonable(frame) for frame in frames]}
     return {
         "profile": PROFILE, "request": normalized, "manifest": manifest,
         "groups": groups, "light_groups": light_groups, "post_groups": post_groups,
         "calibration_jobs": [group for group in groups if group["image_type"] in (3, 4)],
         "resolved_group_overrides": applied,
+        **({"cfa_color": {**cfa, "pattern": cfa_pattern}} if cfa is not None and not multi_group else {}),
         "requested_decisions": requested_decisions, "master_bindings": bindings,
         "execution_plan": execution_plan, "external_inputs": external,
-        "input_sample_encoding": {"dtype": "uint16", "normalization_divisor": 65535, "fits_coordinate_convention": "top-down"},
+        "input_sample_encoding": {"dtype": "metadata-defined" if multi_group else "uint16",
+                                  "normalization_divisor": None if multi_group else 65535,
+                                  "fits_coordinate_convention": "bottom-up" if parameters["fitsCoordinateConvention"] == 2 else "top-down",
+                                  **({"respect_fits_roworder_keyword": True} if multi_group else {})},
         "runtime_dependencies": {"pixinsight": False},
+        **({"rejected_frames": rejected} if inventory else {}),
         "limitations": [
-            "one Light PRE group", "raw mono uint16 FITS", "no custom grouping keywords",
+            *([] if multi_group else ["one Light PRE group", "no custom grouping keywords"]),
+            *(["standard mono FITS and XISF sample encodings"] if multi_group else
+              ["raw Bayer uint16 FITS" if cfa is not None else "raw mono uint16 FITS"]),
             "No-IC weighting uses independent registered-frame ImageIntegration measurements",
             "automatic FI switching at 150 frames is disabled by the shared automation profile",
             "FI alignment predecessor order is deterministic; native parallel-reader schedules can differ",

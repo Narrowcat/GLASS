@@ -14,15 +14,18 @@ def _first_value(*values: object) -> object | None:
     return None
 
 
-def read_xisf_metadata(path: str | Path, frame_id: str) -> FrameRecord:
+def read_xisf_metadata(path: str | Path, frame_id: str, *, validate_extent: bool = False) -> FrameRecord:
     p = Path(path)
     warnings = ["xisf metadata parsed from XML header only"]
-    spec = read_xisf_image_spec(p)
+    spec = read_xisf_image_spec(p, image_index=0 if validate_extent else None, validate_extent=validate_extent)
     attrs = dict(spec.fits_keywords)
     props = spec.properties
-    if spec.compression is not None:
-        warnings.append(f"compressed XISF pixel attachment requires cache support: {spec.compression}")
+    image_types = {
+        1: "bias", 2: "dark", 3: "flat", 4: "light", 5: "Master Bias",
+        6: "Master Dark", 7: "Master Flat", 8: "light",
+    }
     frame_type_value = _first_value(
+        image_types.get(as_int(props.get("PCL:Image:Type"))),
         attrs.get("IMAGETYP"),
         attrs.get("FRAME"),
         attrs.get("OBSTYPE"),
@@ -38,7 +41,8 @@ def read_xisf_metadata(path: str | Path, frame_id: str) -> FrameRecord:
         frame_type=frame_type,  # type: ignore[arg-type]
         filter=_first_value(attrs.get("FILTER"), props.get("Instrument:Filter:Name")),  # type: ignore[arg-type]
         exposure_s=as_float(
-            _first_value(attrs.get("EXPTIME"), attrs.get("EXPOSURE"), props.get("Instrument:FrameExposureTime"))
+            _first_value(attrs.get("EXPTIME"), attrs.get("EXPOSURE"), props.get("Instrument:FrameExposureTime"),
+                         props.get("Instrument:ExposureTime"))
         ),
         gain=as_float(attrs.get("GAIN")),
         offset=as_float(attrs.get("OFFSET")),
@@ -60,6 +64,8 @@ def read_xisf_metadata(path: str | Path, frame_id: str) -> FrameRecord:
             **attrs,
             "XISF_SAMPLE_FORMAT": spec.sample_format,
             "XISF_CHANNELS": spec.channels,
+            "XISF_COLOR_SPACE": spec.image_attributes.get("colorSpace"),
+            "XISF_IMAGE_TYPE": frame_type_value,
             "XISF_ATTACHMENT_BYTES": spec.byte_count,
             **{f"PROPERTY:{key}": value for key, value in props.items()},
         },

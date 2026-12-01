@@ -27,6 +27,22 @@ class _Layout:
     width: int
     height: int
     data_offset: int
+    reverse_rows: bool = False
+
+
+def fits_reverse_rows(header, default: bool, *, use_roworder: bool) -> bool:
+    if use_roworder:
+        order = str(header.get("ROWORDER", "")).strip().replace("_", "-").replace(" ", "-").upper()
+        if order in ("TOP-DOWN", "UP-BOTTOM"):
+            return False
+        if order == "BOTTOM-UP":
+            return True
+    return default
+
+
+def is_rgb_fits(header) -> bool:
+    return (header.get("NAXIS") == 3 and header.get("NAXIS3") == 3
+            and any(str(header.get(key, "")).strip().casefold() == "rgb" for key in ("COLORSPC", "CTYPE3")))
 
 
 def _decode_table(reader_profile):
@@ -63,13 +79,15 @@ class RawFitsReader:
     so concurrent prefetch workers decode in parallel. Other layouts keep the
     original Astropy section decoder.
     """
-    def __init__(self, reader_profile=RAW_F32, *, store=None, max_open_files=4):
+    def __init__(self, reader_profile=RAW_F32, *, store=None, max_open_files=4,
+                 reverse_rows=False, use_roworder=False):
         if reader_profile not in {RAW_F32, RAW_U16, SA_F32}:
             raise ValueError('unsupported raw FITS reader profile')
         if type(max_open_files) is not int or max_open_files <= 0:
             raise ValueError('max_open_files must be a positive integer')
         self.reader_profile, self.store = reader_profile, store
         self.max_open_files = max_open_files
+        self.reverse_rows, self.use_roworder = reverse_rows, use_roworder
         self._open = OrderedDict()
         self._layouts = {}
         self._table = None
@@ -90,7 +108,7 @@ class RawFitsReader:
             # Astropy's section reader performs bounded file reads even with
             # memmap=False; strict memmap rejects scaled unsigned BZERO data.
             hdus = fits.open(path, memmap=False, uint=True, lazy_load_hdus=True)
-            if hdus[0].header.get('NAXIS') != 2:
+            if hdus[0].header.get('NAXIS') != 2 and not (self.reader_profile == RAW_F32 and is_rgb_fits(hdus[0].header)):
                 hdus.close()
                 raise ValueError('independent processing requires one monochrome plane')
         self._open[path] = hdus
@@ -118,15 +136,16 @@ class RawFitsReader:
             from astropy.io import fits
             with fits.open(path, memmap=False, lazy_load_hdus=True) as hdus:
                 header = hdus[0].header
-                if header.get('NAXIS') != 2:
+                if header.get('NAXIS') != 2 and not (self.reader_profile == RAW_F32 and is_rgb_fits(header)):
                     raise ValueError('independent processing requires one monochrome plane')
                 layout = None
-                if (header.get('BITPIX') == 16 and header.get('BZERO', 0) == 32768
+                if (header.get('NAXIS') == 2 and header.get('BITPIX') == 16 and header.get('BZERO', 0) == 32768
                         and header.get('BSCALE', 1) == 1 and 'BLANK' not in header):
                     width, height = int(header['NAXIS1']), int(header['NAXIS2'])
                     offset = int(hdus.fileinfo(0)['datLoc'])
                     if os.stat(path).st_size >= offset + 2 * width * height:
-                        layout = _Layout(width, height, offset)
+                        reverse = fits_reverse_rows(header, self.reverse_rows, use_roworder=self.use_roworder)
+                        layout = _Layout(width, height, offset, reverse)
             entry = (path, layout)
             self._layouts[path] = entry
             self._layouts[raw_key] = entry
@@ -206,14 +225,23 @@ class RawFitsReader:
             raw_codes = decoded if itemsize == 2 else decoded.view(np.uint16)[count:2 * count]
             opened = nullcontext(stream) if stream is not None else open(resolved, 'rb', buffering=0)
             with opened as active_stream:
-                active_stream.seek(layout.data_offset + 2 * first)
                 target = memoryview(raw_codes).cast('B')
-                done = 0
-                while done < target.nbytes:
-                    amount = active_stream.readinto(target[done:])
-                    if not amount:
-                        raise ValueError('truncated FITS data')
-                    done += amount
+                element = first
+                while element < last:
+                    if layout.reverse_rows:
+                        row, column = divmod(element, layout.width)
+                        source = (layout.height - 1 - row) * layout.width + column
+                        stop = min(last, element + layout.width - column)
+                    else:
+                        source, stop = element, last
+                    active_stream.seek(layout.data_offset + 2 * source)
+                    begin, end = 2 * (element - first), 2 * (stop - first)
+                    while begin < end:
+                        amount = active_stream.readinto(target[begin:end])
+                        if not amount:
+                            raise ValueError('truncated FITS data')
+                        begin += amount
+                    element = stop
             for start in range(0, count, block):
                 n = min(block, count - start)
                 indices[:n] = raw_codes[start:start+n]
@@ -230,6 +258,8 @@ class RawFitsReader:
         with self._lock:
             hdu = self._hdu(path)
             width, height = int(hdu.header['NAXIS1']), int(hdu.header['NAXIS2'])
+            if hdu.header.get('NAXIS') == 3:
+                return self._read_rgb_fits(hdu, offset, nbytes, width, height, admitted=admitted)
             itemsize = self._itemsize
             if offset + nbytes > width * height * itemsize:
                 raise ValueError('raw byte range exceeds image geometry')
@@ -243,7 +273,10 @@ class RawFitsReader:
             admission = (self.store.transient_workspace(extra + nbytes)
                          if self.store is not None and not admitted else nullcontext())
             with admission:
-                source = hdu.section[y0:y1, :]
+                if fits_reverse_rows(hdu.header, self.reverse_rows, use_roworder=self.use_roworder):
+                    source = hdu.section[height - y1:height - y0, :][::-1]
+                else:
+                    source = hdu.section[y0:y1, :]
                 if self.reader_profile in {RAW_U16, SA_F32}:
                     if source.dtype.kind != 'u' or source.dtype.itemsize != 2:
                         raise ValueError('integer StarAlignment requires original UInt16 FITS samples')
@@ -264,6 +297,32 @@ class RawFitsReader:
                 # Copy the exact range so the returned storage owns only the
                 # payload already admitted by FrameStore, not overread rows.
                 return raw[lower:lower+nbytes].copy()
+
+    def _read_rgb_fits(self, hdu, offset, nbytes, width, height, *, admitted):
+        pixels = width * height
+        if offset + nbytes > pixels * 12:
+            raise ValueError('raw byte range exceeds image geometry')
+        first, last = offset // 4, (offset + nbytes + 3) // 4
+        count = ((last + width - 1) // width - first // width) * width
+        extra = 24 * count + max(0, count * 4 - nbytes)
+        admission = self.store.transient_workspace(extra + nbytes) if self.store is not None and not admitted else nullcontext()
+        reverse = fits_reverse_rows(hdu.header, self.reverse_rows, use_roworder=self.use_roworder)
+        with admission:
+            value = np.empty(last - first, np.float32)
+            following = first
+            while following < last:
+                channel, pixel = divmod(following, pixels)
+                samples = min(pixels - pixel, last - following)
+                lo, hi = pixel // width, (pixel + samples + width - 1) // width
+                section = (hdu.section[channel, height - hi:height - lo, :][::-1] if reverse
+                           else hdu.section[channel, lo:hi, :])
+                raw = section.reshape(-1)[pixel % width:pixel % width + samples]
+                if raw.dtype.kind == 'u':
+                    raw = raw.astype(np.float64) / np.iinfo(raw.dtype).max
+                value[following - first:following - first + samples] = raw
+                following += samples
+            gap = offset - 4 * first
+            return value.view(np.uint8)[gap:gap + nbytes].copy()
 
     def close(self):
         with self._lock:

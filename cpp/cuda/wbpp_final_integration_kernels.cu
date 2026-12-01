@@ -16,6 +16,8 @@
 #include <algorithm>
 #include <vector>
 #include <cmath>
+#include <cstring>
+#include <mutex>
 #include <stdexcept>
 #include <string>
 
@@ -609,12 +611,88 @@ void glass_wbpp_final_reject(const double* samples, const std::uint8_t* valid,
   });
   checked(cudaGetLastError());
 }
+namespace {
+__device__ unsigned int g_final_range_minmax[2];
+std::mutex g_final_range_mutex;
+
+__device__ __forceinline__ unsigned int float_to_ordered_u32(float v) {
+  const float vn = (v == 0.0f) ? 0.0f : v;
+  const unsigned int u = __float_as_uint(vn);
+  return (u & 0x80000000u) ? ~u : (u | 0x80000000u);
+}
+
+inline float ordered_u32_to_float(unsigned int o) {
+  const unsigned int u = (o & 0x80000000u) ? (o & 0x7fffffffu) : ~o;
+  float f = 0.0f;
+  std::memcpy(&f, &u, sizeof(float));
+  return f;
+}
+
+__global__ void final_range_init_kernel() {
+  g_final_range_minmax[0] = 0xffffffffu;
+  g_final_range_minmax[1] = 0x00000000u;
+}
+
+__global__ void final_range_reduce_kernel(const float* __restrict__ image, std::size_t pixels) {
+  __shared__ unsigned int smin[256];
+  __shared__ unsigned int smax[256];
+  unsigned int lo = 0xffffffffu;
+  unsigned int hi = 0x00000000u;
+  const std::size_t tid = static_cast<std::size_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+  const std::size_t stride = static_cast<std::size_t>(gridDim.x) * blockDim.x;
+  for (std::size_t i = tid; i < pixels; i += stride) {
+    const float v = image[i];
+    if (!isnan(v)) {
+      const unsigned int o = float_to_ordered_u32(v);
+      if (o < lo) lo = o;
+      if (o > hi) hi = o;
+    }
+  }
+  smin[threadIdx.x] = lo;
+  smax[threadIdx.x] = hi;
+  __syncthreads();
+  for (unsigned int s = blockDim.x >> 1; s > 0; s >>= 1) {
+    if (threadIdx.x < s) {
+      if (smin[threadIdx.x + s] < smin[threadIdx.x]) smin[threadIdx.x] = smin[threadIdx.x + s];
+      if (smax[threadIdx.x + s] > smax[threadIdx.x]) smax[threadIdx.x] = smax[threadIdx.x + s];
+    }
+    __syncthreads();
+  }
+  if (threadIdx.x == 0) {
+    if (smin[0] != 0xffffffffu) atomicMin(&g_final_range_minmax[0], smin[0]);
+    if (smax[0] != 0x00000000u) atomicMax(&g_final_range_minmax[1], smax[0]);
+  }
+}
+}  // namespace
+
 void glass_wbpp_final_range(const float* image, std::size_t pixels,
                            float& minimum, float& maximum) {
-  const auto begin = thrust::device_pointer_cast(image);
-  const auto extrema = thrust::minmax_element(begin, begin + pixels);
-  minimum = *extrema.first;
-  maximum = *extrema.second;
+  if (!pixels) {
+    minimum = 0.0f;
+    maximum = 0.0f;
+    return;
+  }
+  // Avoid unpooled Thrust cudaMalloc/cudaFree per tile (causes ~850 ms WDDM
+  // driver stalls on consumer Blackwell GPUs while a fixed arena is resident).
+  std::lock_guard<std::mutex> lock(g_final_range_mutex);
+  const int grid = static_cast<int>(std::min<std::size_t>((pixels + 255) / 256, 1024));
+  final_range_init_kernel<<<1, 1>>>();
+  final_range_reduce_kernel<<<grid, 256>>>(image, pixels);
+  checked(cudaGetLastError());
+  unsigned int host_out[2] = {0xffffffffu, 0x00000000u};
+  checked(cudaMemcpyFromSymbolAsync(host_out, g_final_range_minmax, sizeof(host_out),
+                                    0, cudaMemcpyDeviceToHost, nullptr));
+  checked(cudaStreamSynchronize(nullptr));
+  if (host_out[0] == 0xffffffffu) {
+    float first = 0.0f;
+    checked(cudaMemcpyAsync(&first, image, sizeof(float), cudaMemcpyDeviceToHost, nullptr));
+    checked(cudaStreamSynchronize(nullptr));
+    minimum = first;
+    maximum = first;
+    return;
+  }
+  minimum = ordered_u32_to_float(host_out[0]);
+  maximum = ordered_u32_to_float(host_out[1]);
 }
 void glass_wbpp_final_rescale(float* image, std::size_t pixels, float minimum, float maximum) {
   glass_real::dispatch(glass_real::Component::integration, [&](auto tag) {

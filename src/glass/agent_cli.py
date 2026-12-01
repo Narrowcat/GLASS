@@ -9,7 +9,7 @@ import sys
 
 from glass.api import (
     API_VERSION, GlassAPIError, capabilities, inspect_job, request_schema, result_schema, run_job,
-    audit_wbpp_steps, wbpp_parameter_schema,
+    audit_wbpp_steps, read_job_event_detail, wbpp_parameter_schema,
 )
 
 
@@ -18,7 +18,7 @@ class _Parser(argparse.ArgumentParser):
         raise GlassAPIError("invalid_arguments", message)
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *, controller_cancel: Path | None = None) -> int:
     parser = _Parser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("capabilities")
@@ -28,6 +28,9 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--request", required=True, help="UTF-8 JSON file, or - for stdin")
     status = sub.add_parser("status")
     status.add_argument("--out", required=True)
+    event = sub.add_parser("job-event")
+    event.add_argument("--out", required=True)
+    event.add_argument("--event-id", required=True, type=int)
     wbpp_schema = sub.add_parser("wbpp-schema")
     wbpp_schema.add_argument("--target", choices=["wbpp", "glass"], default="wbpp")
     wbpp_parameters = sub.add_parser("wbpp-parameters")
@@ -45,9 +48,30 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("wbpp-run-schema")
     wbpp_run = sub.add_parser("wbpp-run")
     wbpp_run.add_argument("--request", required=True, help="Native-assisted CUDA job request file or -")
-    sub.add_parser("wbpp-independent-schema")
+    independent_schema = sub.add_parser("wbpp-independent-schema")
+    independent_schema.add_argument("--kind", choices=["group", "batch"], default="group")
+    preflight = sub.add_parser("wbpp-independent-preflight")
+    preflight.add_argument("--request", required=True, help="Independent job request file or -")
+    inventory = sub.add_parser("wbpp-independent-inventory")
+    inventory.add_argument("--request", required=True, help="Editable frame-list request file or -")
     independent = sub.add_parser("wbpp-independent-run")
-    independent.add_argument("--request", required=True, help="Experimental independent CUDA raw request file or -")
+    independent.add_argument("--request", required=True, help="Independent job request file or -")
+    cancel = sub.add_parser("wbpp-independent-cancel")
+    cancel.add_argument("--out", required=True)
+    cancel.add_argument("--job-id", required=True)
+    decision = sub.add_parser("wbpp-independent-submit-decision")
+    decision.add_argument("--out", required=True)
+    decision.add_argument("--request", required=True, help="Selection JSON file or -")
+    preview_ln = sub.add_parser("wbpp-independent-preview-ln")
+    preview_ln.add_argument("--out", required=True)
+    preview_ln.add_argument("--request", required=True, help="LocalNormalization source selection JSON file or -")
+    products = sub.add_parser("wbpp-independent-products")
+    products.add_argument("--out", required=True)
+    products.add_argument("--group", help="Child ID in an independent batch")
+    exports = products.add_mutually_exclusive_group()
+    exports.add_argument("--export-fits", nargs="?", const="primary", metavar="PRODUCT")
+    exports.add_argument("--export-final-fits", action="store_true",
+                         help="Export all finished Light and calibration Masters")
     try:
         args = parser.parse_args(argv)
         if args.command == "wbpp-schema":
@@ -81,11 +105,28 @@ def main(argv: list[str] | None = None) -> int:
             result = run_wbpp_job(json.loads(raw))
         elif args.command == "wbpp-independent-schema":
             from glass.api import wbpp_independent_job_schema
-            result = wbpp_independent_job_schema()
-        elif args.command == "wbpp-independent-run":
-            from glass.api import run_wbpp_independent_job
+            result = wbpp_independent_job_schema(kind=args.kind)
+        elif args.command in {"wbpp-independent-run", "wbpp-independent-preflight", "wbpp-independent-inventory"}:
+            from glass.api import inventory_wbpp_independent_frames, preflight_wbpp_independent_job, run_wbpp_independent_job
             raw = sys.stdin.read() if args.request == "-" else Path(args.request).read_text(encoding="utf-8-sig")
-            result = run_wbpp_independent_job(json.loads(raw))
+            operation = {"wbpp-independent-run": run_wbpp_independent_job,
+                         "wbpp-independent-preflight": preflight_wbpp_independent_job,
+                         "wbpp-independent-inventory": inventory_wbpp_independent_frames}[args.command]
+            request = json.loads(raw)
+            result = (operation(request, controller_cancel=controller_cancel)
+                      if args.command == "wbpp-independent-run" and controller_cancel is not None else operation(request))
+        elif args.command == "wbpp-independent-cancel":
+            from glass.api import cancel_wbpp_independent_job
+            result = cancel_wbpp_independent_job(args.out, args.job_id)
+        elif args.command in ("wbpp-independent-submit-decision", "wbpp-independent-preview-ln"):
+            from glass.wbpp_interactive import submit_decision, submit_ln_preview
+            raw = sys.stdin.read() if args.request == "-" else Path(args.request).read_text(encoding="utf-8-sig")
+            submit = submit_decision if args.command == "wbpp-independent-submit-decision" else submit_ln_preview
+            result = submit(args.out, json.loads(raw))
+        elif args.command == "wbpp-independent-products":
+            from glass.api import wbpp_independent_job_products
+            result = wbpp_independent_job_products(args.out, export_fits=args.export_fits,
+                                                   export_final_fits=args.export_final_fits, group=args.group)
         elif args.command in {"wbpp-stage", "wbpp-workflow"}:
             from glass.api import plan_wbpp_workflow, run_wbpp_stage
             raw = sys.stdin.read() if args.request == "-" else Path(args.request).read_text(encoding="utf-8-sig")
@@ -97,6 +138,9 @@ def main(argv: list[str] | None = None) -> int:
             result = capabilities()
         elif args.command == "status":
             result = inspect_job(args.out)
+        elif args.command == "job-event":
+            result = {"api_version": API_VERSION, "event_id": args.event_id,
+                      "detail": read_job_event_detail(args.out, args.event_id)}
         else:
             text = sys.stdin.read() if args.request == "-" else Path(args.request).read_text(encoding="utf-8-sig")
             result = run_job(json.loads(text))

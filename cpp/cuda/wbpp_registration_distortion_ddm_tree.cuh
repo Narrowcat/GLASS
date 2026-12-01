@@ -10,15 +10,64 @@ struct KDView{
  __device__ static void swap(double&a,double&b){double t=a;a=b;b=t;}
  __device__ static bool less(int a,int b,const double*c){return c[a]!=c[b]?c[a]<c[b]:a<b;}
  __device__ void select(int lo,int hi,int k,const double*c){--hi;while(hi>lo){int mid=lo+(hi-lo)/2;if(less(index[mid],index[lo],c))swap(index[mid],index[lo]);if(less(index[hi],index[lo],c))swap(index[hi],index[lo]);if(less(index[hi],index[mid],c))swap(index[hi],index[mid]);int p=index[mid],i=lo,j=hi;for(;;){while(less(index[i],p,c))++i;while(less(p,index[j],c))--j;if(i<=j){swap(index[i],index[j]);++i;--j;}if(i>j)break;}if(k<=j)hi=j;else if(k>=i)lo=i;else break;}}
- __device__ __noinline__ int build(int begin,int end){int id=nn++;KDNode a{begin,end,-1,-1,1e300,1e300,-1e300,-1e300};for(int i=begin;i<end;++i){int j=index[i];a.x0=fmin(a.x0,x[j]);a.x1=fmax(a.x1,x[j]);a.y0=fmin(a.y0,y[j]);a.y1=fmax(a.y1,y[j]);}nodes[id]=a;if(end-begin>8){int mid=begin+(end-begin)/2;select(begin,end,mid,a.x1-a.x0>=a.y1-a.y0?x:y);int l=build(begin,mid),r=build(mid,end);nodes[id].left=l;nodes[id].right=r;}return id;}
+ __device__ int build(int begin,int end){
+  struct Task{int parent,slot,begin,end;};
+  Task st[64];int top=0,root=-1;
+  st[top++]={-1,0,begin,end};
+  while(top){
+   Task t=st[--top];
+   int id=nn++;
+   if(t.parent<0)root=id;
+   else if(t.slot==0)nodes[t.parent].left=id;
+   else nodes[t.parent].right=id;
+   KDNode a{t.begin,t.end,-1,-1,1e300,1e300,-1e300,-1e300};
+   for(int i=t.begin;i<t.end;++i){int j=index[i];a.x0=fmin(a.x0,x[j]);a.x1=fmax(a.x1,x[j]);a.y0=fmin(a.y0,y[j]);a.y1=fmax(a.y1,y[j]);}
+   nodes[id]=a;
+   if(t.end-t.begin>8&&top+2<=64){
+    int mid=t.begin+(t.end-t.begin)/2;
+    select(t.begin,t.end,mid,a.x1-a.x0>=a.y1-a.y0?x:y);
+    st[top++]={id,1,mid,t.end};
+    st[top++]={id,0,t.begin,mid};
+   }
+  }
+  return root;
+ }
  __device__ void initialize(){nn=0;for(int i=0;i<n;++i)index[i]=i;build(0,n);}
  __device__ static double boxdist(const KDNode&a,double x,double y){double dx=x<a.x0?a.x0-x:x>a.x1?x-a.x1:0.,dy=y<a.y0?a.y0-y:y>a.y1?y-a.y1:0.;return dx*dx+dy*dy;}
  __device__ static void down(int*out,double*d,int i,int m){for(;;){int l=2*i+1,r=l+1,g=i;if(l<m&&d[l]>d[g])g=l;if(r<m&&d[r]>d[g])g=r;if(g==i)break;swap(out[i],out[g]);swap(d[i],d[g]);i=g;}}
  __device__ static void up(int*out,double*d,int i){while(i>0){int p=(i-1)/2;if(!(d[i]>d[p]))break;swap(out[i],out[p]);swap(d[i],d[p]);i=p;}}
- __device__ __noinline__ void nearest(int id,double px,double py,int k,int*out,double*d,int&count)const{const auto&a=nodes[id];if(count==k&&boxdist(a,px,py)>d[0])return;if(a.left<0){for(int i=a.begin;i<a.end;++i){int j=index[i];double dx=x[j]-px,dy=y[j]-py,v=dx*dx+dy*dy;if(count<k){out[count]=j;d[count]=v;up(out,d,count++);}else if(v<d[0]){out[0]=j;d[0]=v;down(out,d,0,k);}}return;}int first=a.left,second=a.right;if(boxdist(nodes[second],px,py)<boxdist(nodes[first],px,py))swap(first,second);nearest(first,px,py,k,out,d,count);nearest(second,px,py,k,out,d,count);}
+ __device__ void nearest(int id,double px,double py,int k,int*out,double*d,int&count)const{
+  int st[64];int top=0;st[top++]=id;
+  while(top){
+   int cur=st[--top];const auto&a=nodes[cur];
+   if(count==k&&boxdist(a,px,py)>d[0])continue;
+   if(a.left<0){
+    for(int i=a.begin;i<a.end;++i){int j=index[i];double dx=x[j]-px,dy=y[j]-py,v=dx*dx+dy*dy;if(count<k){out[count]=j;d[count]=v;up(out,d,count++);}else if(v<d[0]){out[0]=j;d[0]=v;down(out,d,0,k);}}
+    continue;
+   }
+   int first=a.left,second=a.right;
+   if(boxdist(nodes[second],px,py)<boxdist(nodes[first],px,py))swap(first,second);
+   st[top++]=second;st[top++]=first;
+  }
+ }
  __device__ int k_nearest(double px,double py,int k,int*out,double*d)const{k=k<n?k:n;int c=0;nearest(0,px,py,k,out,d,c);for(int m=c;m>1;){--m;swap(out[0],out[m]);swap(d[0],d[m]);down(out,d,0,m);}return c;}
- __device__ __noinline__ void radius(int id,double px,double py,double r2,int*out,int&count)const{const auto&a=nodes[id];if(boxdist(a,px,py)>r2)return;if(a.left<0){for(int i=a.begin;i<a.end;++i){int j=index[i];double dx=x[j]-px,dy=y[j]-py;if(dx*dx+dy*dy<=r2)out[count++]=j;}return;}radius(a.left,px,py,r2,out,count);radius(a.right,px,py,r2,out,count);}
- __device__ __noinline__ void groups(int id,int maxn,int*out,int&count)const{const auto&a=nodes[id];if(a.end-a.begin<=maxn||a.left<0)out[count++]=id;else{groups(a.left,maxn,out,count);groups(a.right,maxn,out,count);}}
+ __device__ void radius(int id,double px,double py,double r2,int*out,int&count)const{
+  int st[64];int top=0;st[top++]=id;
+  while(top){
+   int cur=st[--top];const auto&a=nodes[cur];
+   if(boxdist(a,px,py)>r2)continue;
+   if(a.left<0){for(int i=a.begin;i<a.end;++i){int j=index[i];double dx=x[j]-px,dy=y[j]-py;if(dx*dx+dy*dy<=r2)out[count++]=j;}continue;}
+   st[top++]=a.right;st[top++]=a.left;
+  }
+ }
+ __device__ void groups(int id,int maxn,int*out,int&count)const{
+  int st[64];int top=0;st[top++]=id;
+  while(top){
+   int cur=st[--top];const auto&a=nodes[cur];
+   if(a.end-a.begin<=maxn||a.left<0)out[count++]=cur;
+   else{st[top++]=a.right;st[top++]=a.left;}
+  }
+ }
 };
 struct DDMGeometry{KDView tree,t1,t2;int*order,*batches,*groups,*counts;double*sx1,*sy1,*sx2,*sy2,*scratch,*diameter;int n1,n2,ncorr;};
 __global__ void ddm_geometry(DDMGeometry g){

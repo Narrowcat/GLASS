@@ -1,10 +1,14 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from base64 import b64decode
+from dataclasses import dataclass, field
+from io import BytesIO
 from pathlib import Path
 import re
 import struct
+from tempfile import TemporaryFile
 import xml.etree.ElementTree as ET
+import zlib
 from typing import Any
 
 import numpy as np
@@ -40,6 +44,7 @@ class XisfImageSpec:
     fits_keywords: dict[str, str]
     properties: dict[str, str]
     xml_header_bytes: int | None = None
+    inline_data: bytes | None = field(default=None, repr=False)
 
     @property
     def shape(self) -> tuple[int, int]:
@@ -99,7 +104,9 @@ def _xml_header_length(path: Path) -> int | None:
     with path.open("rb") as f:
         prefix = f.read(16)
     if prefix.startswith(_MAGIC) and len(prefix) >= 16:
-        return int(struct.unpack("<Q", prefix[8:16])[0])
+        length = int(struct.unpack("<Q", prefix[8:16])[0])
+        if 0 < length <= path.stat().st_size - 16:
+            return length
     return None
 
 
@@ -128,7 +135,7 @@ def _collect_fits_keywords(root: ET.Element) -> dict[str, str]:
             continue
         value = _strip_fits_string(element.attrib.get("value"))
         if value is not None and name.upper() not in values:
-            values[name.upper()] = value
+            values[name.upper()] = value.strip()
     return values
 
 
@@ -163,7 +170,8 @@ def _dtype_for_sample_format(sample_format: str) -> np.dtype:
     return mapping[sample_format]
 
 
-def read_xisf_image_spec(path: str | Path, *, image_index: int | None = None) -> XisfImageSpec:
+def read_xisf_image_spec(path: str | Path, *, image_index: int | None = None,
+                         validate_extent: bool = False) -> XisfImageSpec:
     root, header_bytes = _parse_xisf_xml(path)
     image = _first_image_element(root)
     if image_index is not None and (type(image_index) is not int or image_index != 0):
@@ -173,35 +181,188 @@ def read_xisf_image_spec(path: str | Path, *, image_index: int | None = None) ->
     if len(parts) < 3:
         raise ValueError(f"unsupported XISF geometry: {geometry!r}")
     width, height, channels = (int(parts[0]), int(parts[1]), int(parts[2]))
+    if min(width, height, channels) < 1:
+        raise ValueError("XISF image dimensions must be positive")
     sample_format = str(image.attrib.get("sampleFormat") or "")
     dtype = _dtype_for_sample_format(sample_format)
     location = str(image.attrib.get("location") or "")
     match = _LOCATION_RE.fullmatch(location)
-    if match is None:
+    data = image
+    inline_data = None
+    if match is not None:
+        offset, byte_count = (int(value) for value in match.groups())
+        if (header_bytes is not None and offset < 16 + header_bytes
+                or validate_extent and offset + byte_count > Path(path).stat().st_size):
+            raise ValueError("XISF image attachment is outside the file's data section")
+    elif location == "embedded" or location.startswith("inline:"):
+        if location == "embedded":
+            children = [child for child in image if _local_name(str(child.tag)) == "Data"]
+            if len(children) != 1:
+                raise ValueError("An embedded XISF image requires one Data element")
+            data = children[0]
+            encoding = data.get("encoding")
+        else:
+            encoding = location.partition(":")[2]
+        payload = "".join((data.text or "").split())
+        if encoding == "base64":
+            inline_data = b64decode(payload, validate=True)
+        elif encoding == "hex":
+            inline_data = bytes.fromhex(payload)
+        else:
+            raise ValueError(f"Unsupported XISF inline encoding: {encoding!r}")
+        offset, byte_count = 0, len(inline_data)
+    else:
         raise ValueError(f"unsupported XISF location: {location!r}")
-    compression = image.attrib.get("compression")
-    byte_count = int(match.group(2))
+    byte_order = data.get("byteOrder", "little").casefold()
+    if byte_order not in ("big", "little"):
+        raise ValueError(f"Unsupported XISF byte order: {byte_order}")
+    if byte_order == "big":
+        dtype = dtype.newbyteorder(">")
+    compression = data.get("compression")
+    attributes = {**image.attrib, **data.attrib}
     expected = width * height * channels * dtype.itemsize
-    if byte_count != expected:
-        raise ValueError(f"XISF attachment byte count mismatch: {byte_count} != {expected}")
+    if compression is None and byte_count != expected:
+        raise ValueError(f"XISF image byte count mismatch: {byte_count} != {expected}")
+    if byte_count < 1:
+        raise ValueError("XISF image data block is empty")
+    if compression is not None:
+        _compression_blocks(compression, attributes.get("subblocks"), byte_count, expected, dtype.itemsize)
     return XisfImageSpec(
         width=width,
         height=height,
         channels=channels,
         sample_format=sample_format,
         dtype=dtype,
-        attachment_offset=int(match.group(1)),
+        attachment_offset=offset,
         byte_count=byte_count,
         compression=compression,
-        image_attributes={str(k): str(v) for k, v in image.attrib.items()},
+        image_attributes=attributes,
         fits_keywords=_collect_fits_keywords(image if image_index is not None else root),
         properties=_collect_properties(image if image_index is not None else root),
         xml_header_bytes=header_bytes,
+        inline_data=inline_data,
     )
 
 
+def _compression_blocks(compression, subblocks, encoded_bytes, expected, itemsize):
+    fields = compression.split(":")
+    codec = fields[0].lower()
+    shuffled = codec.endswith("+sh")
+    codec = codec.removesuffix("+sh")
+    if codec not in ("zlib", "lz4", "lz4hc", "zstd") or len(fields) != (3 if shuffled else 2):
+        raise ValueError(f"Unsupported XISF compression description: {compression}")
+    if int(fields[1]) != expected or shuffled and int(fields[2]) != itemsize:
+        raise ValueError("XISF compression does not match the image geometry and sample size")
+    if subblocks:
+        numbers = [int(value) for value in re.split(r"[,;:]", subblocks)]
+        if len(numbers) % 2 or min(numbers, default=0) <= 0:
+            raise ValueError("Invalid XISF compression subblocks")
+        blocks = list(zip(numbers[::2], numbers[1::2], strict=True))
+        if sum(pair[0] for pair in blocks) != encoded_bytes or sum(pair[1] for pair in blocks) != expected:
+            raise ValueError("XISF subblocks do not cover the image attachment")
+    else:
+        blocks = [(encoded_bytes, expected)]
+    return codec, shuffled, blocks
+
+
+def _decode_lz4(payload, expected):
+    """Decode the byte sequences and offsets described by the LZ4 block format."""
+    result = bytearray()
+    pos = 0
+
+    def length(initial):
+        nonlocal pos
+        if initial == 15:
+            while True:
+                if pos >= len(payload):
+                    raise ValueError("Truncated LZ4 length")
+                part = payload[pos]
+                pos += 1
+                initial += part
+                if part != 255:
+                    break
+        return initial
+
+    while pos < len(payload):
+        token = payload[pos]
+        pos += 1
+        literals = length(token >> 4)
+        if pos + literals > len(payload) or len(result) + literals > expected:
+            raise ValueError("Invalid LZ4 literal run")
+        result.extend(payload[pos:pos + literals])
+        pos += literals
+        if pos == len(payload):
+            break
+        if pos + 2 > len(payload):
+            raise ValueError("Truncated LZ4 match offset")
+        distance = payload[pos] + 256 * payload[pos + 1]
+        pos += 2
+        count = length(token & 15) + 4
+        if distance < 1 or distance > len(result) or len(result) + count > expected:
+            raise ValueError("Invalid LZ4 match")
+        start = len(result) - distance
+        if count <= distance:
+            result.extend(result[start:start + count])
+        else:
+            pattern = result[start:]
+            repetitions, remainder = divmod(count, distance)
+            result.extend(pattern * repetitions)
+            result.extend(pattern[:remainder])
+    if len(result) != expected:
+        raise ValueError("LZ4 decoded byte count does not match the image geometry")
+    return result
+
+
+def decode_xisf_attachment(source, destination, spec):
+    """Write decoded native samples into a seekable stream."""
+    if spec.inline_data is not None:
+        if spec.compression is None:
+            destination.write(spec.inline_data)
+            return
+        source = BytesIO(spec.inline_data)
+    expected = spec.width * spec.height * spec.channels * spec.dtype.itemsize
+    codec, shuffled, blocks = _compression_blocks(
+        spec.compression, spec.image_attributes.get("subblocks"), spec.byte_count, expected, spec.dtype.itemsize)
+    source.seek(spec.attachment_offset)
+    scratch = TemporaryFile() if shuffled else None
+    try:
+        writable = scratch if scratch is not None else destination
+        for encoded, size in blocks:
+            payload = source.read(encoded)
+            if len(payload) != encoded:
+                raise ValueError("Truncated compressed XISF attachment")
+            if encoded == size:
+                decoded = payload
+            elif codec in ("lz4", "lz4hc"):
+                decoded = _decode_lz4(payload, size)
+            elif codec == "zlib":
+                operation = zlib.decompressobj()
+                decoded = operation.decompress(payload, size + 1)
+                if not operation.eof or operation.unused_data:
+                    raise ValueError("Incomplete or overlong zlib subblock")
+            else:
+                import zstandard
+                decoded = zstandard.ZstdDecompressor().decompress(payload, max_output_size=size)
+            if len(decoded) != size:
+                raise ValueError("XISF subblock has the wrong decoded byte count")
+            writable.write(decoded)
+        if scratch is not None:
+            scratch.flush()
+            samples = expected // spec.dtype.itemsize
+            shuffle = np.memmap(scratch, dtype=np.uint8, mode="r", shape=(spec.dtype.itemsize, samples))
+            try:
+                for start in range(0, samples, 262144):
+                    column_slice = shuffle[:, start:start + 262144]
+                    destination.write(np.ascontiguousarray(column_slice.T).tobytes())
+            finally:
+                shuffle._mmap.close()
+    finally:
+        if scratch is not None:
+            scratch.close()
+
+
 class XisfImageReader:
-    """Tile reader for uncompressed attachment-backed monochrome XISF images."""
+    """Tile reader for monochrome XISF images."""
 
     def __init__(self, path: str | Path):
         self.path = Path(path)
@@ -210,17 +371,28 @@ class XisfImageReader:
         self.height = 0
         self.channels = 0
         self._file: Any | None = None
+        self._offset = 0
 
     def __enter__(self) -> "XisfImageReader":
         self.spec = read_xisf_image_spec(self.path)
-        if self.spec.compression is not None:
-            raise ValueError(f"compressed XISF attachments are not supported yet: {self.spec.compression}")
         if self.spec.channels != 1:
             raise ValueError(f"only monochrome XISF images are supported by the tile reader: {self.spec.channels}")
         self.width = self.spec.width
         self.height = self.spec.height
         self.channels = self.spec.channels
-        self._file = self.path.open("rb")
+        self._offset = self.spec.attachment_offset
+        if self.spec.compression or self.spec.inline_data is not None:
+            self._file = TemporaryFile()
+            try:
+                with self.path.open("rb") as source:
+                    decode_xisf_attachment(source, self._file, self.spec)
+                self._offset = 0
+            except BaseException:
+                self._file.close()
+                self._file = None
+                raise
+        else:
+            self._file = self.path.open("rb")
         return self
 
     @property
@@ -240,12 +412,12 @@ class XisfImageReader:
             # Complete adjacent rows form one contiguous attachment range. Read
             # directly into the writable output buffer, avoiding a seek/read and
             # a temporary bytes object for every row of full-width replay tiles.
-            self._file.seek(self.spec.attachment_offset + y0 * row_bytes)
+            self._file.seek(self._offset + y0 * row_bytes)
             if self._file.readinto(memoryview(out).cast("B")) != out.nbytes:
                 raise ValueError(f"short XISF tile read from {self.path}")
             return np.asarray(out, dtype=dtype)
         for row_index, y in enumerate(range(y0, y1)):
-            offset = self.spec.attachment_offset + y * row_bytes + x0 * itemsize
+            offset = self._offset + y * row_bytes + x0 * itemsize
             self._file.seek(offset)
             payload = self._file.read(tile_width * itemsize)
             if len(payload) != tile_width * itemsize:

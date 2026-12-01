@@ -924,6 +924,38 @@ def test_speculative_host_allocation_failure_defers_without_poisoning_job(tmp_pa
         store.complete_required(3)
         with store.acquire_host(handle) as restored:
             np.testing.assert_array_equal(restored, np.arange(8, dtype=np.float32))
+
+
+@pytest.mark.parametrize("tier", ["device", "host"])
+def test_queued_speculative_prefetch_of_retired_frame_is_a_miss(tmp_path, monkeypatch, tier):
+    source = tmp_path / "source.npy"
+    np.save(source, np.arange(8, dtype=np.float32))
+    entered, release = threading.Event(), threading.Event()
+    with make_store(tmp_path) as store:
+        handle = store.register_source(key("source"), source, FrameSpec((8,), np.float32))
+        name = f"_speculative_{tier}"
+        original = getattr(store, name)
+
+        def delayed(*args):
+            entered.set()
+            assert release.wait(3)
+            return original(*args)
+
+        monkeypatch.setattr(store, name, delayed)
+        future = store.prefetch_device([handle], speculative=True, tier=tier)[0]
+        try:
+            assert entered.wait(3)
+            store.discard(handle)
+        finally:
+            release.set()
+        assert future.result(3) is None
+        store.complete_required(3)
+        with pytest.raises(FrameStoreError, match="discarded"):
+            with store.acquire_host(handle):
+                pass
+    assert source.is_file()
+
+
 def test_demote_to_host_spills_device_slice_and_preserves_pixels(tmp_path):
     expected = np.arange(16, dtype=np.float32)
     with make_store(tmp_path, gpu_budget_bytes=256, ram_budget_bytes=256) as store:

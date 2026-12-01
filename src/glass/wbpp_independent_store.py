@@ -1,4 +1,4 @@
-"""One-job FrameStore assembly of the independent monochrome WBPP pipeline.
+"""One-job FrameStore assembly of the independent WBPP pipeline.
 
 Science consumes versioned handles, never an earlier run or a checkpoint read
 back from this run. Checkpoint paths are metadata until the job's final drain.
@@ -11,6 +11,7 @@ import ctypes
 from dataclasses import asdict, replace
 import os
 from pathlib import Path
+import re
 import sys
 import time
 
@@ -99,7 +100,7 @@ def _new_runtime(output, options):
     _require_local_output_volume(output)
     from glass.engine.wbpp_gpu import _backend
     native = _backend()
-    setup = dict(native.prepare_job_cuda_context(device_id=0, required_stack_bytes=32768))
+    setup = dict(native.prepare_job_cuda_context(device_id=0, required_stack_bytes=1024))
     from glass.engine.wbpp_physical_memory import (
         initial_physical_capacity, startup_safety_bytes, wddm_reservation_cap,
     )
@@ -261,8 +262,14 @@ class _Inputs:
                        for source_id in group["frame_ids"]}
         self.external = prepared.get("external_inputs", [])
         self.hash_inputs = prepared.get('request', {}).get('options', {}).get('hash_inputs', False)
-        self.readers = {profile: RawFitsReader(profile, store=self.store)
+        parameters = prepared["request"].get("wbpp_parameters", {})
+        row_order = prepared.get("input_sample_encoding", {}).get("respect_fits_roworder_keyword", False)
+        self.readers = {profile: RawFitsReader(profile, store=self.store,
+                        reverse_rows=parameters.get("fitsCoordinateConvention") == 2, use_roworder=row_order)
                         for profile in (RAW_F32, RAW_U16, SA_F32)}
+        from glass.engine.wbpp_xisf_reader import XisfFrameReader
+
+        self.xisf = XisfFrameReader(prepared["request"]["output_dir"])
         self.handles = {}
 
     def raw(self, source_id, profile=RAW_F32):
@@ -272,12 +279,16 @@ class _Inputs:
             _check_snapshot(frame)
             if frame.get("staged_image"):
                 self.handles[key] = self.store.register_source(FrameKey(source_id, "calibrated.input", PROCESS_F32),
-                    frame["path"], FrameSpec(self.shapes[source_id], np.float32))
+                    frame["path"], FrameSpec(tuple(frame["staged_image"]["shape"]), np.float32))
                 _check_snapshot(frame)
                 return self.handles[key]
-            spec = FrameSpec(self.shapes[source_id], np.uint16 if profile == RAW_U16 else np.float32)
+            shape = self.shapes[source_id]
+            if frame.get("header_summary", {}).get("glass_rgb"):
+                shape = (3, *shape)
+            spec = FrameSpec(shape, np.uint16 if profile == RAW_U16 else np.float32)
+            reader = self.xisf if frame.get("file_format") == "xisf" else self.readers[profile]
             self.handles[key] = self.store.register_source(FrameKey(source_id, "raw", profile),
-                frame["path"], spec, reader=self.readers[profile])
+                frame["path"], spec, reader=reader)
             _check_snapshot(frame)
         return self.handles[key]
 
@@ -311,6 +322,11 @@ class _Inputs:
                 raise GlassAPIError("invalid_reference", "NPY reference must be a floating-point plane")
             profile = "explicit-reference-f32"
             reader = None if dtype == np.dtype(np.float32) and not fortran else _NpyFloatReader(path, shape, dtype, fortran, offset)
+        elif path.suffix.casefold() == ".xisf":
+            from glass.io.xisf_io import read_xisf_image_spec
+
+            shape = read_xisf_image_spec(path, image_index=0).shape
+            profile, reader = RAW_F32, self.xisf
         else:
             from astropy.io import fits
             header = fits.getheader(path, ext=0)
@@ -330,10 +346,13 @@ class _Inputs:
     def close(self):
         for reader in self.readers.values():
             reader.close()
+        self.xisf.close()
 
     def master_handle(self, entry, source_id):
         from glass.wbpp_staged import FloatImageReader
-        reader = FloatImageReader(entry["path"], entry["spec"])
+        encoding = entry["spec"].get("encoding")
+        reader = (self.readers[RAW_F32] if encoding == "fits" else self.xisf if encoding == "xisf"
+                  else FloatImageReader(entry["path"], entry["spec"]))
         return self.store.register_source(FrameKey(source_id, "explicit.master", PROCESS_F32), entry["path"],
             FrameSpec(entry["spec"]["shape"], np.float32), reader=reader,
             **({"expected_sha256": entry["sha256"]} if self.hash_inputs and entry.get("sha256") else {}))
@@ -356,7 +375,25 @@ class _Context:
                         int(initialization_extra_bytes), label=stage + ":initialization"))
                 borrowed = {name: stack.enter_context(runtime.store.acquire_device(handle))
                             for name, handle in inputs.items()}
-                self.native = factory(borrowed)
+                mover = bool(getattr(runtime.store, "mover_enabled", False))
+                reclaim_fn = getattr(runtime.store, "reclaim_gpu_contiguous", None)
+                for attempt in range(3):
+                    try:
+                        self.native = factory(borrowed)
+                        break
+                    except MemoryError as error:
+                        if (attempt == 2 or reclaim_fn is None
+                                or not str(error).startswith("fixed_gpu_arena_exhausted")):
+                            raise
+                        req_match = re.match(r"fixed_gpu_arena_exhausted: requested=(\d+) ", str(error))
+                        largest = max(int(nbytes), int(req_match[1]) if req_match else 0)
+                        if mover and not attempt and hasattr(runtime.store, "quiet_uploads"):
+                            stack.enter_context(runtime.store.quiet_uploads())
+                        reclaim_opts = dict(protected=tuple(inputs.values()), force_one=True)
+                        if attempt == 1:
+                            reclaim_opts["drain_idle"] = True
+                        if not reclaim_fn(largest, **reclaim_opts) and not mover:
+                            raise
                 if track_native_tensors:
                     tensors = dict(self.native.device_tensors())
                     if set(tensors) != {"quantiles", "offsets"}:
@@ -446,6 +483,10 @@ def _calibration_options(group, params, *, flat=False):
         cosmetic_high_sigma=controls["ccData.highSigma"],
         output_pedestal_mode="auto" if controls["lightOutputPedestalMode"] else "literal",
         output_pedestal_dn=controls["lightOutputPedestal"], auto_pedestal_limit=controls["lightOutputPedestalLimit"])
+    if group.get("cfa_pattern"):
+        options["cfa_pattern"] = group["cfa_pattern"]
+    if group.get("rgb_input"):
+        options["channel_axis"] = 0
     if extended:
         options.update(calibrate_bias=True,
             calibrate_dark=not group.get("external_dark_bias_subtracted", False) and (params.get("overscanEnabled", False) or binding["master_bias"] is not None),
@@ -454,19 +495,50 @@ def _calibration_options(group, params, *, flat=False):
     return options
 
 
+def _master_fits_metadata(group):
+    kind = group["group_type"]
+    header = {"IMAGETYP": "Master " + kind.capitalize(), "ROWORDER": "TOP-DOWN",
+              "XBINNING": group["binning"], "YBINNING": group["binning"]}
+    if group.get("exposure_s") is not None:
+        header["EXPTIME"] = group["exposure_s"]
+    if group.get("filter"):
+        header["FILTER"] = group["filter"]
+    if group.get("cfa_pattern"):
+        header["BAYERPAT"] = group["cfa_pattern"]
+    if group.get("external_master", {}).get("state") == "bias_subtracted":
+        header["CALSTAT"] = "B"
+    region = group.get("overscan", {})
+    if region.get("overscanEnabled"):
+        for coordinate in ("X0", "Y0", "X1", "Y1"):
+            header["OSIR0" + coordinate] = region["overscanImage" + coordinate]
+        for index, row in enumerate(region["overscanRegions"]):
+            if row[0]:
+                labels = [f"OS{side}R{index}{coordinate}" for side in "ST" for coordinate in ("X0", "Y0", "X1", "Y1")]
+                header.update(zip(labels, row[1:], strict=True))
+        if kind == "flat":
+            header.update(PREOVSCW=group["size"]["width"], PREOVSCH=group["size"]["height"])
+    return header
+
+
 class _Pipeline:
-    def __init__(self, prepared, output, progress, runtime):
+    def __init__(self, prepared, output, progress, runtime, *, inputs=None):
         self.prepared, self.output, self.progress, self.runtime = prepared, Path(output), progress, runtime
         self.store = runtime.store
         self.request = prepared["request"]
         self.params = self.request["wbpp_parameters"]
-        self.inputs = _Inputs(runtime, prepared)
+        self.inputs = inputs if inputs is not None else _Inputs(runtime, prepared)
         self.masters, self.artifacts = {}, {}
+        self.color = None
+        if "cfa_color" in prepared:
+            from glass.wbpp_independent_color import BayerPlanes
+            self.color = BayerPlanes(runtime, prepared["cfa_color"])
         self.contexts = []
         self._ss_rcr_context = None
         self._ss_pending_drafts = []
         self._terminal_image_directory = None
         self.batch_plan = None
+        if inputs is not None:
+            return
         # Declare the complete raw population once. Background preparation is
         # ranked by real master/light prerequisites across the same task cache.
         self._raw_plan = [self.inputs.raw(i) for kind in ("bias", "dark", "flat", "light")
@@ -511,6 +583,17 @@ class _Pipeline:
         if self._ss_rcr_context is not None:
             _close_context(self._ss_rcr_context)
 
+    def measure_reference_preview(self, reference, label, *, inherited=False):
+        previous = self._ss_rcr_context
+        self._ss_rcr_context = None
+        try:
+            return self.measure(reference, label, inherited=inherited)
+        finally:
+            try:
+                self.close_ss_rcr_context()
+            finally:
+                self._ss_rcr_context = previous
+
     def checkpoint(self, handle, directory, name, *, retention="checkpoint"):
         if Path(directory).name == getattr(self, "_terminal_image_directory", None):
             retention = "final"
@@ -552,9 +635,14 @@ class _Pipeline:
         masters = {name: self.masters[group["calibration"][name]]
                    for name in ("master_bias", "master_dark", "master_flat")
                    if group["calibration"].get(name) is not None and not (flat and name == "master_flat")}
+        dark = masters.get("master_dark")
+        dark_channels = dark.spec.shape[0] if dark is not None and len(dark.spec.shape) == 3 else 1
+        master_shapes = [item.spec.shape for item in masters.values()]
+        if options.get("optimize_darks") and group.get("rgb_input") and dark is not None and dark_channels == 1:
+            master_shapes.append((3, *dark.spec.shape[-2:]))
         plan = calibration_device_memory_requirements(anchor.spec.shape,
-            prepared_master_shapes=[item.spec.shape for item in masters.values()],
-            cosmetic_channels=int(bool(options.get("cosmetic_high"))))
+            prepared_master_shapes=master_shapes,
+            cosmetic_channels=dark_channels if options.get("cosmetic_high") else 0)
         from glass.engine.wbpp_job_runtime import operator_gpu_headroom
         size, scratch = _calibration_admission(plan,
             anchor.spec.nbytes + sum(item.spec.nbytes for item in masters.values()),
@@ -594,12 +682,14 @@ class _Pipeline:
                 stage = "master_" + group["id"]
                 directory = self.output / stage
                 self.progress(stage, "running")
+                metadata = ({"fits_metadata": _master_fits_metadata(group)}
+                            if self.request.get("processing", {}).get("mode") == "multi_group" else {})
                 if group.get("external_master"):
                     entry = group["external_master"]
                     handle = self.inputs.master_handle(entry, group["id"])
                     artifact = self.checkpoint(handle, directory, "pixels", retention="final")
                     self.masters[group["id"]] = handle
-                    self.artifacts[group["id"]] = {"pixels": artifact, "import": entry}
+                    self.artifacts[group["id"]] = {"pixels": artifact, "import": entry, **metadata}
                     self.progress(stage, "succeeded", {"operation": "import_explicit_master", "input": entry, "files": self.artifacts[group["id"]]})
                     continue
                 sources = [self.inputs.raw(source_id) for source_id in group["frame_ids"]]
@@ -660,7 +750,7 @@ class _Pipeline:
                     reclaim_output_on_pressure=True)
                 names = ("pixels", "coverage", "rejection_low", "rejection_high") if self.params.get("generateRejectionMaps", True) else ("pixels", "coverage")
                 files = {name: self.checkpoint(handles[name], directory, name, retention="final") for name in names}
-                self.masters[group["id"]], self.artifacts[group["id"]] = handles["pixels"], files
+                self.masters[group["id"]], self.artifacts[group["id"]] = handles["pixels"], {**files, **metadata}
                 for name, handle in handles.items():
                     if name != "pixels":
                         self.runtime.discard(handle)
@@ -912,7 +1002,7 @@ class _Pipeline:
         settings = integration_settings(self.params)
         settings.update(combination="average", minWeight=0, evaluateSNR=False, generateRejectionMaps=False)
         reference = integrate_store_gpu(self.store, list(calibrated.values()), [None] * len(ids), [1.] * len(ids),
-            output_key=FrameKey("lights|lps", "reference.process", PROCESS_F32), source_ids=ids,
+            output_key=FrameKey(self.prepared.get("lps_scope", "lights|lps"), "reference.process", PROCESS_F32), source_ids=ids,
             wbpp_parameters=settings, normalization="additive_with_scaling", weight_mode="DontCare",
             subtract_pedestals=True, pedestals_dn16=[audits[x].get("output_pedestal_dn", 0) for x in ids],
             return_rejection_masks=False, preserve_validation_masks=self.runtime.validation_internal_masks,
@@ -997,64 +1087,84 @@ class _Pipeline:
         self.runtime.discard(handle)
         return result, artifact["path"]
 
-    def lights(self):
-        from glass.engine.wbpp_frame_selection import PARAMETER_NAMES, screen_degenerate_frames, select_frames, weight_outlier_rescue
+    def lights(self, *, prepare_only=False, prepared_frames=None, defer_registration=False, keep_masters=False,
+               defer_selection=False):
+        from glass.engine.wbpp_frame_selection import screen_degenerate_frames
         from glass.engine.wbpp_measurement_gpu import MeasurementError
         from glass.wbpp_frame_isolation import measurement_exclusion
         from glass.wbpp_independent import _invalid_descriptor_fields, _json_value, _stage_only_result
         group = self.prepared["light_groups"][0]
-        mode = self.request.get("processing", {}).get("mode", "raw")
-        calibration_only = mode == "calibrate_only"
-        reloaded = mode == "post_calibrated"
+        processing = self.request.get("processing", {})
+        mode = processing.get("mode", "raw")
+        stop = processing.get("stop_after")
+        calibration_only = mode == "calibrate_only" or stop == "calibration"
+        reloaded = mode == "post_calibrated" or prepared_frames is not None
         post = self.prepared.get("post_groups", [group])[0]
         controls = group["parameters"]
         fast = post.get("parameters", {}).get("fastIntegrationData.enabled", False)
-        if fast and self.params.get("integrate", True):
+        if fast and self.params.get("integrate", True) and prepared_frames is None:
             raise GlassAPIError("unsupported_store_stage", "FastIntegration is not connected to the global FrameStore")
         registration = self.params.get("imageRegistration", True) and not fast
         normalization = self.params.get("localNormalization", True) and not fast
         integration = self.params.get("integrate", True)
-        template = controls.get("ccData.CCTemplate")
-        lps_enabled = self.params.get("linearPatternSubtraction", False)
+        template = controls.get("ccData.CCTemplate") if prepared_frames is None else None
+        lps_enabled = self.params.get("linearPatternSubtraction", False) and prepared_frames is None
         if calibration_only:
             self._terminal_image_directory = "calibrated"
-        elif not integration:
-            self._terminal_image_directory = ("registered" if registration else
+        elif not integration or stop in ("registration", "local_normalization"):
+            keep_pre = prepare_only and self.prepared.get("retain_pre_images", False)
+            self._terminal_image_directory = ("registered" if registration and not keep_pre else
                 "cosmetic_corrected" if template else "linear_pattern_corrected" if lps_enabled else "calibrated")
         self.runtime.demand.enter_phase("light_calibration")
         postprocessing = bool(lps_enabled or template)
-        inherited = group["calibration_required"] and self.params.get("subframeWeightingEnabled", True)
-        if reloaded:
+        color = getattr(self, "color", None)
+        inherited = color is None and group["calibration_required"] and self.params.get("subframeWeightingEnabled", True)
+        if prepared_frames is not None:
+            inherited = bool(prepared_frames["ic"])
+        elif reloaded and color is None:
             inherited = any(self.inputs.frames[sid].get("staged_ic") for sid in group["frame_ids"])
         decision = self.request.get("decisions", {}).get("registration_reference", {})
         cached = decision.get("by_group", {}).get(post["id"], decision)
         reused = (self.params.get("reuseLastReferenceFrames", False) and cached.get("valid", True)
                   and bool(cached.get("source_id") or cached.get("path")))
-        measurement = (self.params.get("subframeWeightingEnabled", True)
+        measurement = not prepare_only and (self.params.get("subframeWeightingEnabled", True)
             and (self.params.get("subframesWeightsMethod", 0) == 4 or integration)
-            or self.params.get("imageRegistration", True) and self.params.get("bestFrameReferenceMethod", 1) != 0 and not reused
-            or self.params.get("localNormalization", True) or self.params.get("frameSelectionEnabled", False))
+            or (self.params.get("imageRegistration", True) or fast and integration)
+            and self.params.get("bestFrameReferenceMethod", 1) != 0 and not reused
+            or self.params.get("localNormalization", True) or self.params.get("frameSelectionEnabled", False)
+            or stop == "frame_selection")
         ids = group["frame_ids"]
-        raw = [self.inputs.raw(source_id) for source_id in ids]
+        raw = [self.inputs.raw(source_id) for source_id in ids] if prepared_frames is None else [
+            prepared_frames["calibrated"][source_id] for source_id in ids]
         shape = tuple(group.get("output_shape", group["shape"]))
         context = None
         directory = self.output / "calibrated"
         directory.mkdir()
         calibrated, paths, read_handles, audits, measured, ic = {}, {}, {}, {}, {}, {}
-        if reloaded:
+        if prepared_frames is not None:
+            ic = dict(prepared_frames["ic"])
+            if color:
+                color.handles.update(prepared_frames["color_handles"])
+                color.paths.update(prepared_frames["color_paths"])
+                color.mosaics.update(prepared_frames["mosaics"])
+        elif reloaded:
             ic = {sid: self.inputs.frames[sid]["staged_ic"] for sid in ids if self.inputs.frames[sid].get("staged_ic") is not None}
-        frame_exclusions = list(self.prepared.get("producer_frame_exclusions", []))
+        frame_exclusions = list((prepared_frames or {}).get("frame_exclusions",
+                                self.prepared.get("producer_frame_exclusions", [])))
         failures = [row["source_id"] for row in frame_exclusions]
         pending_ss = []
         pending_fixed_ss = []
+        pending_deferred_ss = []
         pending_rolling_ic = []
         lps = cc = None
         defer_postprocessing = False
+        defer_ic = False
         from glass.engine import wbpp_psf
         fixed_cohorts = bool(getattr(wbpp_psf._backend(), "cuda_fixed_psf_cohort", False))
         separate_ic = inherited and (postprocessing or not measurement or reloaded)
         per_frame = bool(self.request.get("options", {}).get("per_frame", False))
-        if self.request.get("options", {}).get("adaptive_batches", False):
+        heterogeneous = prepared_frames is not None and len({handle.spec.shape for handle in raw}) > 1
+        if self.request.get("options", {}).get("adaptive_batches", False) and len(shape) == 2:
             from glass.engine.wbpp_adaptive_batches import plan_batches
             from glass.engine.wbpp_star_detector import detector_workspace_estimate
             self.batch_plan = plan_batches(self.store, shape, len(ids),
@@ -1064,9 +1174,11 @@ class _Pipeline:
             # large jobs. Their calibration/measurement release stays R20.
             if self.batch_plan.resident_measurements:
                 per_frame = False
+        if heterogeneous:
+            per_frame = True
         cohort_ic = fixed_cohorts and separate_ic and not reloaded and not per_frame
         cohort_ss = fixed_cohorts and separate_ic and measurement and not per_frame
-        rolling = bool(fixed_cohorts and per_frame and self.batch_plan is not None
+        rolling = bool(fixed_cohorts and per_frame and not heterogeneous and self.batch_plan is not None
             and self.request.get('options', {}).get('rolling_measurements', False)
             and self.batch_plan.measurement_window > 1)
         rolling_ic = rolling and not reloaded and (inherited if calibration_only else separate_ic)
@@ -1177,13 +1289,28 @@ class _Pipeline:
                             "source_count": len(ids), "scientific_order_per_frame": ["lps", "cc", "measurement"]})
                         return
                 handle, paths[source_id] = self.postprocess(source_id, handle, cc, cosmetic=True)
+            if color and prepared_frames is None:
+                original = handle
+                gains = self.inputs.frames[source_id]["header_summary"].get("camera_white_balance")
+                handle = color.split(source_id, handle, gains=gains)
+                terminal = self._terminal_image_directory not in (None, "registered")
+                target = self.output / (self._terminal_image_directory if terminal else "calibrated")
+                artifact = self.checkpoint(handle, target / "G", source_id,
+                                           retention="final" if terminal else "checkpoint")
+                paths[source_id] = artifact["path"]
+                method = color.config.get("method", "bilinear")
+                self.progress(("split_rgb:" if method == "native_rgb" else "debayer:") + source_id,
+                    "succeeded", {"pattern": color.config.get("pattern"),
+                    "guide": "G", "method": method, "white_balance": gains,
+                    "mosaic_version": original.key.version, "output": artifact})
             calibrated[source_id] = handle
-            if measurement or registration or post.get("parameters", {}).get("drizzleData.enabled", False):
+            if not prepare_only and (measurement or registration or fast and integration
+                                     or post.get("parameters", {}).get("drizzleData.enabled", False)):
                 read_handles[source_id] = self.read_view(handle, "post_cc.pre_sa.read")
                 consumers = []
                 if measurement:
                     consumers.append("ss")
-                if registration:
+                if registration or fast and integration:
                     consumers.append("sa")
                 if post.get("parameters", {}).get("drizzleData.enabled", False) and integration:
                     consumers.append("di")
@@ -1203,6 +1330,14 @@ class _Pipeline:
                     if rolling_ss and len(pending_fixed_ss) >= self.batch_plan.measurement_window:
                         flush_fixed_ss()
                     return
+                if lps is not None or cc is not None:
+                    from glass.engine.wbpp_job_runtime import operator_gpu_headroom
+                    from glass.engine.wbpp_star_detector import detector_workspace_estimate
+                    ss_need = (detector_workspace_estimate(read_handles[source_id].spec.shape[-2:])["suggested_limit_bytes"]
+                               + read_handles[source_id].spec.nbytes)
+                    if operator_gpu_headroom(self.store) < ss_need:
+                        pending_deferred_ss.append(source_id)
+                        return
                 try:
                     rcr = self.ss_rcr_context(read_handles[source_id]) if _SS_RCR_CONTEXT_ENABLED else None
                     deferred = rcr is not None and hasattr(rcr.native, "summarize_batch")
@@ -1215,14 +1350,15 @@ class _Pipeline:
                     return
 
         view_plan, view_order = None, {}
-        if (reloaded and not postprocessing and getattr(self.store, "mover_enabled", False)
+        if (reloaded and prepared_frames is None and color is None and not postprocessing and getattr(self.store, "mover_enabled", False)
                 and (measurement or registration or post.get("parameters", {}).get("drizzleData.enabled", False))):
             kept = [i for i, sid in enumerate(ids) if sid not in failures]
             view_plan = [self.read_view(raw[i], "post_cc.pre_sa.read") for i in kept]
             view_order = {ids[i]: position for position, i in enumerate(kept)}
         try:
             for index, source_id in enumerate(ids):
-                self.progress("calibrate:" + source_id, "running")
+                if prepared_frames is None:
+                    self.progress("calibrate:" + source_id, "running")
                 if view_plan is None:
                     self.lookahead(raw, index + 1)
                 else:
@@ -1233,14 +1369,29 @@ class _Pipeline:
                     self.progress("calibration_master_preparation", "succeeded", {
                         "scope": "current_job_group_only", "master_groups": group["calibration"],
                         "audit": context.native.audit})
+                    if (not cohort_ic and not rolling_ic and not reloaded
+                            and (separate_ic or (calibration_only and per_frame and inherited))):
+                        from glass.engine.wbpp_job_runtime import operator_gpu_headroom
+                        from glass.engine.wbpp_measurement_gpu import measurement_workspace_estimate
+                        ic_need = (measurement_workspace_estimate(raw[index].spec.shape[-2:])["suggested_limit_bytes"]
+                                   + raw[index].spec.nbytes)
+                        if operator_gpu_headroom(self.store) < ic_need:
+                            defer_ic = True
+                if prepared_frames is not None:
+                    calibrated[source_id] = raw[index]
+                    audits[source_id] = prepared_frames["audits"][source_id]
+                    paths[source_id] = prepared_frames["paths"][source_id]
+                    finish_frame(source_id)
+                    continue
                 if reloaded:
                     handle, audit = raw[index], self.inputs.frames[source_id]["staged_calibration"]
                 else:
-                    handle, audit = self.calibrate(raw[index], context, "calibrated.process", shape)
+                    output_shape = (3, *shape) if group.get("rgb_input") else shape
+                    handle, audit = self.calibrate(raw[index], context, "calibrated.process", output_shape)
                 calibrated[source_id], audits[source_id] = handle, audit
                 artifact = self.checkpoint(handle, directory, source_id)
                 paths[source_id] = artifact["path"]
-                if separate_ic and not cohort_ic and not reloaded and not calibration_only:
+                if separate_ic and not cohort_ic and not defer_ic and not reloaded and not calibration_only:
                     if rolling_ic:
                         pending_rolling_ic.append(source_id)
                         if len(pending_rolling_ic) >= self.batch_plan.measurement_window:
@@ -1255,7 +1406,7 @@ class _Pipeline:
                 self.progress("calibrate:" + source_id, "succeeded", {"output": artifact, "audit": audit})
                 if not reloaded:
                     self.runtime.discard(raw[index])
-                if calibration_only and per_frame:
+                if calibration_only and per_frame and not defer_ic:
                     if rolling_ic:
                         pending_rolling_ic.append(source_id)
                         if len(pending_rolling_ic) >= self.batch_plan.measurement_window:
@@ -1273,40 +1424,67 @@ class _Pipeline:
                     # The queued checkpoint keeps its own pin until it has saved.
                     if not rolling_ic:
                         self.runtime.discard(handle)
-                if not lps_enabled and not cohort_ic and not rolling_ic and not calibration_only:
+                if not lps_enabled and not cohort_ic and not rolling_ic and not defer_ic and not calibration_only:
                     finish_frame(source_id)
             if pending_rolling_ic:
                 flush_rolling_ic()
         finally:
             if context is not None:
                 _close_context(context)
-        for master in self.masters.values():
-            self.runtime.discard(master)
+        if not keep_masters:
+            for master in self.masters.values():
+                self.runtime.discard(master)
         if calibration_only:
-            if inherited and not per_frame:
+            if inherited and (not per_frame or defer_ic):
                 ic_handles = [calibrated[sid] if postprocessing else self.read_view(calibrated[sid], "ic.boundary.read") for sid in ids]
-                rows = self.measurements_cohort(ids, ic_handles, ic=True,
-                    pedestals=[audits[sid].get("output_pedestal_dn", 0) for sid in ids])
-                for sid, row in zip(ids, rows, strict=True):
-                    if isinstance(row, MeasurementError):
-                        failed_measurement(sid, row, "ic_measurement")
-                        continue
-                    ic[sid] = row
-                    _atomic_json(directory / (sid + "_ic_measurement.json"), _json_value(row))
+                try:
+                    if fixed_cohorts and not heterogeneous:
+                        rows = self.measurements_cohort(ids, ic_handles, ic=True,
+                            pedestals=[audits[sid].get("output_pedestal_dn", 0) for sid in ids])
+                        for sid, row in zip(ids, rows, strict=True):
+                            if isinstance(row, MeasurementError):
+                                failed_measurement(sid, row, "ic_measurement")
+                                continue
+                            ic[sid] = row
+                            _atomic_json(directory / (sid + "_ic_measurement.json"), _json_value(row))
+                    else:
+                        for sid, ic_view in zip(ids, ic_handles, strict=True):
+                            try:
+                                ic[sid] = self.measure(ic_view, sid, ic=True, pedestal=audits[sid].get("output_pedestal_dn", 0))
+                            except MeasurementError as error:
+                                failed_measurement(sid, error, "ic_measurement")
+                            else:
+                                _atomic_json(directory / (sid + "_ic_measurement.json"), _json_value(ic[sid]))
+                finally:
+                    if defer_ic:
+                        for sid, view in zip(ids, ic_handles, strict=True):
+                            if view is not calibrated[sid]:
+                                self.runtime.discard(view)
+                            self.runtime.discard(calibrated[sid])
             return _stage_only_result(self.artifacts, paths, stage="calibration", calibration_audits=audits,
                                       ic_measurements=ic, frame_exclusions=frame_exclusions,
                                       measurement_failed_source_ids=failures,
                                       input_source_ids=list(ids), usable_source_ids=[sid for sid in ids if sid not in failures],
                                       stage_boundary="after_calibration_before_lps_cc_ss")
-        if cohort_ic:
-            rows = self.measurements_cohort(ids, [calibrated[sid] for sid in ids], ic=True,
-                pedestals=[audits[sid].get("output_pedestal_dn", 0) for sid in ids])
-            for source_id, row in zip(ids, rows, strict=True):
-                if isinstance(row, MeasurementError):
-                    failed_measurement(source_id, row, "ic_measurement")
-                    continue
-                ic[source_id] = row
-                _atomic_json(directory / (source_id + "_ic_measurement.json"), _json_value(row))
+        if cohort_ic or defer_ic:
+            if fixed_cohorts and not heterogeneous:
+                rows = self.measurements_cohort(ids, [calibrated[sid] for sid in ids], ic=True,
+                    pedestals=[audits[sid].get("output_pedestal_dn", 0) for sid in ids])
+                for source_id, row in zip(ids, rows, strict=True):
+                    if isinstance(row, MeasurementError):
+                        failed_measurement(source_id, row, "ic_measurement")
+                        continue
+                    ic[source_id] = row
+                    _atomic_json(directory / (source_id + "_ic_measurement.json"), _json_value(row))
+            else:
+                for source_id in ids:
+                    try:
+                        ic[source_id] = self.measure(calibrated[source_id], source_id, ic=True,
+                            pedestal=audits[source_id].get("output_pedestal_dn", 0))
+                    except MeasurementError as error:
+                        failed_measurement(source_id, error, "ic_measurement")
+                    else:
+                        _atomic_json(directory / (source_id + "_ic_measurement.json"), _json_value(ic[source_id]))
             if not lps_enabled:
                 for source_id in ids:
                     finish_frame(source_id)
@@ -1334,6 +1512,32 @@ class _Pipeline:
                     finish_frame(source_id)
         if cc is not None:
             cc.close()
+        if prepare_only:
+            # The next group uses these same FrameStore versions, including
+            # unclipped calibration arrays and the separately computed IC metadata.
+            return {"calibrated": calibrated, "paths": paths, "audits": audits, "ic": ic,
+                    "color_handles": color.handles if color else {}, "color_paths": color.paths if color else {},
+                    "mosaics": color.mosaics if color else {},
+                    "frame_exclusions": frame_exclusions,
+                    "integer_ids": [sid for sid in ids if self.inputs.frames[sid]["header_summary"].get(
+                        "glass_pixel_format", "fits_uint16") == "fits_uint16"] if not color
+                    and not group["calibration_required"] and not (postprocessing or reloaded) else []}
+        if pending_deferred_ss:
+            if fixed_cohorts and not heterogeneous and separate_ic and (not reloaded or len(ic) == len(ids)):
+                pending_fixed_ss.extend(pending_deferred_ss)
+                pending_deferred_ss.clear()
+            else:
+                for source_id in pending_deferred_ss:
+                    try:
+                        rcr = self.ss_rcr_context(read_handles[source_id]) if _SS_RCR_CONTEXT_ENABLED else None
+                        deferred = rcr is not None and hasattr(rcr.native, "summarize_batch")
+                        row = self.measure(read_handles[source_id], source_id, inherited=(source_id in ic) if reloaded else inherited,
+                                           metadata=ic.get(source_id), pedestal=audits[source_id].get("output_pedestal_dn", 0),
+                                           **({"defer_rcr": True} if deferred else {}))
+                        record_measurement(source_id, row, deferred)
+                    except MeasurementError as error:
+                        failed_measurement(source_id, error)
+                pending_deferred_ss.clear()
         if pending_fixed_ss:
             flush_fixed_ss()
         if pending_ss:
@@ -1364,15 +1568,40 @@ class _Pipeline:
             measurement_items = [(sid, measured[sid]) for sid in ids if sid in measured]
         document = {"kind": "wbpp_subframe_measurements", "producer": "glass", "rows": [
             {"source_id": source_id, "metrics": row["ss"], "failed": row.get("failed", False),
-             "fast_integration": False, "post_group_id": post["id"]} for source_id, row in measurement_items]
+             "fast_integration": fast, "post_group_id": post["id"]} for source_id, row in measurement_items]
             if measurement else [{"source_id": source_id, "metrics": {}, "failed": source_id in failures} for source_id in ids]}
         screening = self.request.get("processing", {}).get("degenerate_frame_screening") if measurement else None
         degenerate = []
         if screening:
             document, degenerate = screen_degenerate_frames(document, **screening)
             self.progress("degenerate_frame_screening", "succeeded", {**screening, "excluded": degenerate})
+        state = dict(group=group, post=post, ids=ids, calibrated=calibrated, paths=paths, read_handles=read_handles,
+                     audits=audits, measured=measured, failures=failures, frame_exclusions=frame_exclusions,
+                     document=document, screening=screening, degenerate=degenerate, measurement=measurement,
+                     registration=registration, normalization=normalization, integration=integration,
+                     postprocessing=postprocessing, fast=fast, stop=stop, heterogeneous=heterogeneous,
+                     integer_ids=prepared_frames["integer_ids"] if prepared_frames is not None else None)
+        if defer_selection:
+            return {"selection_boundary": state}
+        return self.finish_frame_selection(state, defer_registration=defer_registration)
+
+    def finish_frame_selection(self, state, *, decision=None, defer_registration=False):
+        from glass.engine.wbpp_frame_selection import PARAMETER_NAMES, select_frames, weight_outlier_rescue
+        from glass.wbpp_independent import _stage_only_result
+
+        group, post, ids = state["group"], state["post"], state["ids"]
+        calibrated, paths, read_handles = state["calibrated"], state["paths"], state["read_handles"]
+        audits, measured, failures = state["audits"], state["measured"], state["failures"]
+        document, screening, degenerate = state["document"], state["screening"], state["degenerate"]
+        registration, normalization, integration = state["registration"], state["normalization"], state["integration"]
+        postprocessing, fast, stop = state["postprocessing"], state["fast"], state["stop"]
+        frame_exclusions, measurement = state["frame_exclusions"], state["measurement"]
+        color = self.color
+        controls = group["parameters"]
+        if decision is None:
+            decision = self.request.get("decisions", {}).get("frame_selection")
         selection = (select_frames(document, parameters={key: self.params[key] for key in PARAMETER_NAMES if key in self.params},
-            decisions=self.request.get("decisions", {}).get("frame_selection")) if measurement else {
+            decisions=decision) if measurement else {
                 "accepted_source_ids": [sid for sid in ids if sid not in failures],
                 "rejected_source_ids": [sid for sid in ids if sid in failures], "measurements": document})
         if screening and integration:
@@ -1382,12 +1611,12 @@ class _Pipeline:
                 self.progress("weight_outlier_rescue", "succeeded", {"weight_ratio": screening["weight_ratio"],
                     "first_selection_accepted": selection["accepted_source_ids"], "excluded": outliers})
                 selection = select_frames(document, parameters={key: self.params[key] for key in PARAMETER_NAMES if key in self.params},
-                    decisions=self.request.get("decisions", {}).get("frame_selection"))
+                    decisions=decision)
                 degenerate = degenerate + outliers
         document = selection.get("measurements", document)
         eligible = selection["accepted_source_ids"]
         self.progress("frame_selection", "succeeded", selection)
-        if self.request.get("processing", {}).get("stop_after") == "frame_selection":
+        if stop == "frame_selection":
             if not measurement:
                 raise GlassAPIError("invalid_stage_request", "stop_after=frame_selection requires SubframeSelector measurement")
             receipt = self.measurement_receipt(selection, failures, degenerate, group, post, ids, integration)
@@ -1402,15 +1631,18 @@ class _Pipeline:
                 input_source_ids=list(self.prepared.get("producer_input_source_ids", ids)),
                 producer_frame_exclusions=list(self.prepared.get("producer_frame_exclusions", [])),
                 frame_exclusions=frame_exclusions)
-        if not eligible or integration and len(eligible) < 3:
+        needs_reference = registration or fast and integration
+        if not (defer_registration and needs_reference) and (not eligible or integration and not stop and not fast and len(eligible) < 3):
             raise GlassAPIError("insufficient_frames", "Not enough valid selected frames for the requested stages")
         for source_id in ids:
             # A manually selected registration reference can itself have been
             # excluded by SS. Resolve it before releasing rejected read views.
-            if source_id not in eligible and not registration:
+            if source_id not in eligible and not needs_reference:
                 self.runtime.discard(calibrated[source_id])
                 if source_id in read_handles:
                     self.runtime.discard(read_handles[source_id])
+            if color and source_id not in eligible:
+                color.discard(source_id)
         stage_context = {"job_runtime": self.runtime, "frame_store": self.store,
             "job_transfer_context": self.store.transfer_context,
             "calibration_audits": audits, "group_parameters": {**controls, **post.get("parameters", {})},
@@ -1419,20 +1651,34 @@ class _Pipeline:
             "external_handle_loader": self.inputs.external_handle,
             "reference_path_source_ids": self.prepared.get("execution_plan", {}).get("reference_path_source_ids", {}),
             "drizzle_source_handles": {}}
+        if state["integer_ids"] is not None:
+            stage_context["integer_ids"] = set(state["integer_ids"])
+            stage_context["heterogeneous_shapes"] = state["heterogeneous"]
+        if self.request["options"].get("interactive_decisions"):
+            stage_context["decision_root"] = self.prepared.get("controller_root", str(self.output))
+            stage_context["measure_reference_preview"] = self.measure_reference_preview
         common = {"measurement_failed_source_ids": failures, "frame_selection_rejected_source_ids": selection["rejected_source_ids"],
             "input_source_ids": list(self.prepared.get("producer_input_source_ids", ids)),
             "producer_frame_exclusions": list(self.prepared.get("producer_frame_exclusions", [])),
             "frame_exclusions": frame_exclusions, "degenerate_frame_exclusions": degenerate}
+        registration_args = (eligible, paths, calibrated, read_handles, measured, document, group, post,
+                             stage_context, common, normalization, integration, postprocessing)
+        if defer_registration and needs_reference:
+            return {"arguments": registration_args, "source_ids": eligible, "paths": paths,
+                    "reads": read_handles, "measurement_document": document, "fast": fast,
+                    "integer_ids": stage_context.get("integer_ids", set())}
         if not registration:
+            if color:
+                color.checkpoint(self, self.output / (self._terminal_image_directory or "calibrated"), eligible)
             registered = {source_id: paths[source_id] for source_id in eligible}
             stage_context.update(registered_handles={source_id: calibrated[source_id] for source_id in eligible},
                                  registered_read_handles={source_id: read_handles[source_id] for source_id in eligible if source_id in read_handles})
             self.progress("registration", "skipped", {"reason": "fastIntegrationData.enabled=true" if fast else "imageRegistration=false"})
             if not normalization and not integration:
-                return _stage_only_result(self.artifacts, registered, stage="measurement" if measurement else "calibration", **common)
+                result = _stage_only_result(self.artifacts, registered, stage="measurement" if measurement else "calibration", **common)
+                return color.attach_planes(result, eligible) if color else result
             return self.integrate(eligible, registered, measured, document, [], stage_context, common)
-        return self.register(eligible, paths, calibrated, read_handles, measured, document, group, post,
-                             stage_context, common, normalization, integration, postprocessing)
+        return self.register(*registration_args)
 
     def measurement_receipt(self, selection, failures, degenerate, group, post, ids, integration):
         """Measurements and selection of one POST group, for a caller that chooses one registration
@@ -1501,16 +1747,40 @@ class _Pipeline:
 
     def integrate(self, eligible, registered, measured, document, failures, context, common):
         from glass.wbpp_independent_integration_store import normalize_integrate_store
+        params = self.params
+        if self.request.get("processing", {}).get("stop_after") == "local_normalization":
+            params = {**params, "integrate": False}
+        color = getattr(self, "color", None)
+        color_drizzle = (color is not None and params.get("integrate", True)
+                         and context["group_parameters"].get("drizzleData.enabled", False))
+        if color_drizzle:
+            if color.config.get("pattern"):
+                for handle in context.get("drizzle_source_handles", {}).values():
+                    if not self.store.status(handle)["discarded"]:
+                        self.runtime.discard(handle)
+            context.update(color.drizzle_context(self, eligible, "G"))
+        if color and params.get("integrate", True):
+            context["capture_color_selection"] = True
         try:
-            result = normalize_integrate_store(eligible, registered, measured, document, self.params, self.request,
+            result = normalize_integrate_store(eligible, registered, measured, document, params, self.request,
                 self.output, self.progress, self.artifacts, failures, context=context)
+            result_exclusions = result.get("frame_exclusions", [])
+            result.update(common)
+            result["frame_exclusions"] = list(common.get("frame_exclusions", [])) + result_exclusions
+            if color:
+                result = color.integrate(self, result, eligible, measured, document, context, params=params)
         finally:
-            for handle in context.get("drizzle_grid_handles", {}).values():
-                if not self.store.status(handle)["discarded"]:
-                    self.runtime.discard(handle)
-        result_exclusions = result.get("frame_exclusions", [])
-        result.update(common)
-        result["frame_exclusions"] = list(common.get("frame_exclusions", [])) + result_exclusions
+            if color_drizzle:
+                color.close_mosaics(self, context)
+            else:
+                for handle in context.get("drizzle_grid_handles", {}).values():
+                    if not self.store.status(handle)["discarded"]:
+                        self.runtime.discard(handle)
+        if params.get("localNormalization", True) and not params.get("integrate", True) and result.get("frames"):
+            result["_registration_continuation"] = {
+                "boundary": "after_local_normalization", "measurement_document": document, "measured": measured,
+                "calibration_audits": context["calibration_audits"], "reference": context.get("registration_reference"),
+            }
         return result
 
     def catalog(self, handle, detector_options, distortion):
@@ -1759,27 +2029,41 @@ class _Pipeline:
         return handles["pixels"], audit
 
     def register(self, eligible, paths, calibrated, reads, measured, document, group, post,
-                 context, common, normalization, integration, postprocessing):
+                 context, common, normalization, integration, postprocessing, *,
+                 resolved_reference=None, shared_reference=None):
         from glass.engine.wbpp_frame_selection import PARAMETER_NAMES, resolve_registration_references
         from glass.engine.wbpp_registration_gpu import RegistrationError
         from glass.wbpp_independent import _save_distortion_model, _stage_only_result
         bindings = {path: {"source_id": source_id, "path": paths[source_id]}
                     for path, source_id in context["reference_path_source_ids"].items() if source_id in paths}
-        selection = resolve_registration_references(document,
+        selection = resolved_reference if resolved_reference is not None else resolve_registration_references(document,
             [{"group_id": post["id"], "source_ids": eligible, "binning": group["binning"], "keywords": post.get("keywords", {})}],
             parameters={key: self.params[key] for key in PARAMETER_NAMES if key in self.params},
             reference_bindings=bindings, decision=self.request.get("decisions", {}).get("registration_reference"))
         chosen = selection["by_group"][post["id"]]
+        if chosen is None:
+            raise GlassAPIError("invalid_reference", "No valid registration reference in the group's reference scope")
+        if not eligible or integration and self.request.get("processing", {}).get("stop_after") is None and len(eligible) < 3:
+            raise GlassAPIError("insufficient_frames", "Not enough valid selected frames for the requested stages")
         reference_id = chosen.get("source_id", "external_registration_reference")
-        integer = (not group["calibration_required"] and not postprocessing
-                   and self.request.get("processing", {}).get("mode") != "post_calibrated")
-        drizzle = context["group_parameters"].get("drizzleData.enabled", False) and integration
+        color = getattr(self, "color", None)
+        raw_registration = (not color and not group["calibration_required"] and not postprocessing
+                            and self.request.get("processing", {}).get("mode") != "post_calibrated")
+        integer_ids = context.get("integer_ids", set(calibrated) if raw_registration else set())
+
+        def registration_input(source_id):
+            return self.inputs.raw(source_id, SA_F32) if source_id in integer_ids else reads[source_id]
+
+        stop = self.request.get("processing", {}).get("stop_after")
+        drizzle = context["group_parameters"].get("drizzleData.enabled", False) and integration and not stop
         self.progress("registration_reference", "succeeded", {"source_id": reference_id, **selection,
-                       "raw_uint16_star_alignment_reader": integer})
-        if reference_id in calibrated:
-            if not integer and reference_id not in reads:
+                       "raw_uint16_star_alignment_reader": bool(integer_ids)})
+        if shared_reference is not None:
+            reference = shared_reference
+        elif reference_id in calibrated:
+            if reference_id not in integer_ids and reference_id not in reads:
                 raise GlassAPIError("invalid_reference", "The fixed registration reference was excluded by IC measurement: " + reference_id)
-            reference = self.inputs.raw(reference_id, SA_F32) if integer else reads[reference_id]
+            reference = registration_input(reference_id)
         else:
             source, provenance = self.inputs.external_handle(chosen["path"], reference_id, "external_sa.decode", star_alignment=True)
             reference = self.read_view(source, "external_sa.read")
@@ -1793,14 +2077,18 @@ class _Pipeline:
         distortion = self.params.get("distortionCorrection", False)
         prepared_catalogs, prepared_sources = {}, {}
         from glass.engine import wbpp_psf
-        per_frame = bool(self.request.get("options", {}).get("per_frame", False))
+        per_frame = bool(self.request.get("options", {}).get("per_frame", False) or context.get("heterogeneous_shapes"))
         if distortion and not per_frame and getattr(wbpp_psf._backend(), "cuda_sa_psf_cohort", False):
             prepared_sources[reference_id] = reference
             for source_id in eligible:
                 if source_id != reference_id:
-                    prepared_sources[source_id] = self.inputs.raw(source_id, SA_F32) if integer else reads[source_id]
+                    prepared_sources[source_id] = registration_input(source_id)
             prepared_catalogs = self.catalogs_cohort(list(prepared_sources), list(prepared_sources.values()), options)
             reference_catalog = prepared_catalogs[reference_id]
+            if shared_reference is not None and reference_id in eligible:
+                # The shared copy supplies the reference catalog. The target
+                # still uses its own read lease and declared SA consumer.
+                prepared_sources[reference_id] = registration_input(reference_id)
         else:
             reference_catalog = self.catalog(reference, options, distortion)
         self.runtime.demand.enter_phase("registration")
@@ -1821,7 +2109,7 @@ class _Pipeline:
             catalogs, sources = {}, {}
             for source_id in eligible:
                 self.progress("register:" + source_id, "running")
-                sources[source_id] = prepared_sources.get(source_id) or (self.inputs.raw(source_id, SA_F32) if integer else reads[source_id])
+                sources[source_id] = prepared_sources.get(source_id) or registration_input(source_id)
                 catalogs[source_id] = prepared_catalogs.get(source_id) or (reference_catalog if source_id == reference_id else self.catalog(sources[source_id], options, distortion))
             settings = registration.RegistrationSettings(max_stars=self.params["maxStars"],
                 rigid_transformations=self.params.get("rigidTransformations", False),
@@ -1895,17 +2183,18 @@ class _Pipeline:
             "capacity_bytes": ff_capacity_bytes,
         })
         for index, source_id in enumerate(eligible):
-            if (self.batch_plan is not None and distortion
+            integer = source_id in integer_ids
+            if (self.batch_plan is not None and distortion and not context.get("heterogeneous_shapes")
                     and hasattr(registration._native(), 'registration_distortion_cohort')
                     and getattr(wbpp_psf._backend(), 'cuda_sa_psf_cohort', False)
                     and source_id not in cohort_solutions):
                 window = eligible[index:index+self.batch_plan.registration_window]
-                window_sources = {sid: (self.inputs.raw(sid, SA_F32) if integer else reads[sid]) for sid in window}
+                window_sources = {sid: registration_input(sid) for sid in window}
                 cohort_solutions.update(self.adaptive_registration_window(window, window_sources,
                     reference_id, reference_catalog, options))
             self.progress("register:" + source_id, "running")
             self.lookahead([reads[x] for x in eligible], index + 1)
-            source = prepared_sources.get(source_id) or (self.inputs.raw(source_id, SA_F32) if integer else reads[source_id])
+            source = prepared_sources.get(source_id) or registration_input(source_id)
             shapes[source_id] = tuple(source.spec.shape)
             detected = None if source_id in cohort_solutions else prepared_catalogs.get(source_id) or (reference_catalog if source_id == reference_id else self.catalog(source, options, distortion))
             try:
@@ -1920,6 +2209,8 @@ class _Pipeline:
                 # failure must not retain this runner or its caller frames.
                 error.__traceback__ = error.__context__ = error.__cause__ = None
                 failures.append(source_id)
+                if color:
+                    color.discard(source_id)
                 self.progress("register:" + source_id, "failed", {"error": str(error), "audit": error.audit})
                 if not integer:
                     self.runtime.consumer_complete(source, "sa")
@@ -1944,6 +2235,9 @@ class _Pipeline:
                         self.store.demote_to_host(grid_node)
             else:
                 pixels, resampling = self.resample(source_id, actual_source, solution, reference.spec.shape, integer=integer)
+            if color:
+                color.warp(self, source_id, solution, reference.spec.shape)
+                color.checkpoint(self, directory, (source_id,))
             if not integer:
                 self.runtime.consumer_complete(source, "sa")
             if drizzle:
@@ -1969,7 +2263,7 @@ class _Pipeline:
                 if source_id != reference_id:
                     self.runtime.discard(source)
         successful = [source_id for source_id in eligible if source_id in registered]
-        if not successful or integration and len(successful) < 3:
+        if not successful or integration and not stop and len(successful) < 3:
             for handle in grid_handles.values():
                 self.runtime.discard(handle)
             raise GlassAPIError("insufficient_frames", "Not enough registered frames for the requested stages")
@@ -1979,13 +2273,16 @@ class _Pipeline:
                 self.runtime.discard(reads[source_id])
                 if source_id in grid_handles:
                     self.runtime.discard(grid_handles.pop(source_id))
-        if integer or reference_id not in calibrated:
+        if shared_reference is None and (reference_id in integer_ids or reference_id not in calibrated):
             self.runtime.discard(reference)
+        elif shared_reference is not None and reference_id in eligible and reference_id in integer_ids:
+            self.runtime.discard(self.inputs.raw(reference_id, SA_F32))
         if reference_id not in eligible and reference_id in reads:
             self.runtime.discard(reads[reference_id])
         context["drizzle_source_handles"] = {source_id: reads[source_id] for source_id in successful} if drizzle else {}
         context["drizzle_grid_handles"] = {source_id: grid_handles[source_id] for source_id in successful if source_id in grid_handles} if drizzle else {}
         context["registered_handles"] = handles
+        context["registration_reference"] = selection
         store_stats = self.store.stats() if hasattr(self.store, "stats") else {}
         self.progress("far_future_writeback_summary", "succeeded", {
             "enabled": ff_enabled,
@@ -1999,9 +2296,14 @@ class _Pipeline:
             "park_pending_count": int(store_stats.get("park_pending_count", 0)),
             "park_inflight_bytes": int(store_stats.get("park_inflight_bytes", 0)),
         })
-        if not normalization and not integration:
-            return _stage_only_result(self.artifacts, registered, stage="registration",
-                                     registration_failed_source_ids=failures, **common)
+        if stop == "registration" or not normalization and not integration:
+            result = _stage_only_result(self.artifacts, registered, stage="registration",
+                                        registration_failed_source_ids=failures, **common)
+            result["_registration_continuation"] = {
+                "measurement_document": document, "measured": measured,
+                "calibration_audits": context["calibration_audits"], "reference": selection,
+            }
+            return color.attach_planes(result, successful) if color else result
         guard = self.request.get("processing", {}).get("ln_composition_guard")
         if guard and normalization and integration:
             # LN breaks near large no-data regions; a channel mixing compositions is integrated as WBPP with LN off.
@@ -2018,28 +2320,41 @@ class _Pipeline:
 
 def execute_store(prepared, output, progress):
     """Execute one job, drain required artifacts, then close its store once."""
+    from glass.api import _JobCancelled
     from glass.wbpp_independent import _json_value, _stage_only_result
     from glass.wbpp_frame_isolation import attach_runtime_shutdown_error
+    from glass.wbpp_staged import MULTI_GROUP
     output = Path(output)
     # Reject unavailable stages before constructing a CUDA domain or producing
     # partial scientific artifacts; no fallback to the legacy file pipeline.
-    if prepared["request"]["wbpp_parameters"].get("integrate", True) and any(
+    if (prepared["request"].get("processing", {}).get("mode") != MULTI_GROUP
+        and prepared["request"]["wbpp_parameters"].get("integrate", True)) and any(
             group["parameters"].get("fastIntegrationData.enabled", False) for group in prepared.get("post_groups", [])):
         raise GlassAPIError("unsupported_store_stage", "FastIntegration is not connected to the global FrameStore")
     runtime, budget = _new_runtime(output, prepared["request"].get("options", {}))
     pipeline = None
+    group_results = None
     try:
         with runtime:
             pipeline = _Pipeline(prepared, output, progress, runtime)
+            mode = prepared["request"].get("processing", {}).get("mode", "raw")
             progress("global_scheduler", "succeeded", {**budget, "job_id": runtime.store.job_id,
-                "lifetime": "whole_job", "scientific_inputs": "post_calibrated" if prepared["request"].get("processing", {}).get("mode") == "post_calibrated" else "original_raw_only",
+                "lifetime": "whole_job", "scientific_inputs": mode if mode.startswith("post_") else "original_raw_only",
                 "checkpoint_policy": runtime.demand.persistence.mode,
                 "selected_checkpoints": list(runtime.demand.persistence.selected),
                 "prefetch_policy": "global_byte_headroom_after_compute_reservation"})
             try:
                 pipeline.build_masters()
-                result = (pipeline.lights() if prepared["light_groups"] else
-                          _stage_only_result(pipeline.artifacts, {}, stage="masters"))
+                if "registered_input" in prepared:
+                    from glass.wbpp_registration_handoff import continue_registered
+                    result = continue_registered(pipeline)
+                elif mode == MULTI_GROUP and prepared["light_groups"]:
+                    from glass.wbpp_multi_group import execute_light_groups
+                    group_results = execute_light_groups(pipeline)
+                    result = {}
+                else:
+                    result = (pipeline.lights() if prepared["light_groups"] else
+                              _stage_only_result(pipeline.artifacts, {}, stage="masters"))
             except BaseException as error:
                 try:
                     pipeline.close_contexts()
@@ -2060,7 +2375,13 @@ def execute_store(prepared, output, progress):
             _atomic_json(path, _json_value(manifest))
             result.update(checkpoint_manifest=str(path), scheduler=runtime.stats())
             progress("required_checkpoints", "succeeded", {"manifest": str(path), "count": len(manifest["artifacts"])})
+        if group_results is not None:
+            from glass.wbpp_multi_group import publish_groups
+            result.update(publish_groups(pipeline, group_results))
         result["scheduler"] = runtime.stats()
+        if result.get("cfa") and result.get("primary_output") == "pixels":
+            from glass.wbpp_independent_color import publish_rgb
+            publish_rgb(result, output)
         from glass.wbpp_staged import publish_manifest
         publish_manifest(prepared, result, output)
         if prepared.get("stage_dependencies"):
@@ -2071,6 +2392,9 @@ def execute_store(prepared, output, progress):
             result["frame_exposures_s"] = dict(prepared.get("producer_frame_exposures_s", {f["id"]: f["exposure_s"] for f in prepared["manifest"]["frames"]}))
             result["included_exposure_s"] = sum(result["frame_exposures_s"][sid] for sid in result.get("included_source_ids", []))
         return result
+    except _JobCancelled as error:
+        error.terminal_cache = runtime.store.stats()
+        raise
     finally:
         # Raw reader handles may still be used by in-flight transfer workers;
         # the JobRuntime has drained/cancelled its store before these close.

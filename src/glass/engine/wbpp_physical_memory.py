@@ -572,7 +572,12 @@ def wddm_reservation_cap(
         if budget_cap > res_cap_bytes:
             if has_dwm is True:
                 cliff_bytes = max(avail_res, dedicated // 2)
-                probe = over_reservation_probe(nvml_uuid, cuda_ordinal, cliff_bytes, GPU_ARENA_GRANULARITY)
+                nvml_free = physical.get("free_bytes")
+                probe_needed = cliff_bytes + margin_bytes + 4 * GPU_ARENA_GRANULARITY
+                if type(nvml_free) is int and nvml_free < probe_needed:
+                    probe = {"skipped": "insufficient_free_vram_for_probe", "fast": False}
+                else:
+                    probe = over_reservation_probe(nvml_uuid, cuda_ordinal, cliff_bytes, GPU_ARENA_GRANULARITY)
                 audit["over_reservation_probe"] = probe
                 if probe.get("fast") is True:
                     audit["policy"] = "dxgi_budget_probed_fast"

@@ -58,7 +58,7 @@ if errorlevel 1 (
 echo.
 echo [2/2] Checking local NVIDIA CUDA GPU availability...
 set "PYTHONPATH=%ROOT%\src"
-"%PY%" -c "from glass.engine import wbpp_gpu, wbpp_physical_memory as pm; from glass.engine.wbpp_frame_store import GPU_ARENA_GRANULARITY; from glass.engine.wbpp_job_runtime import RuntimeBudget; b = wbpp_gpu._backend(); b.prepare_job_cuda_context(device_id=0, required_stack_bytes=1024); m = dict(b.device_memory_info(device_id=0)); free, audit = pm.initial_physical_capacity(m); p = audit['physical']; cap = (pm.wddm_reservation_cap(audit) or {}).get('cap_bytes'); rb = RuntimeBudget.from_capacity(free, 16*1024**3, gpu_limit=cap, safety_bytes=pm.startup_safety_bytes(audit)); g = rb.gpu_bytes - rb.gpu_bytes %% GPU_ARENA_GRANULARITY; print(f'  CUDA OK: {p[\"uuid\"]} | {p[\"total_bytes\"]/1024**3:.1f} GiB total, {free/1024**3:.1f} GiB free, {g/1024**3:.2f} GiB arena ({p.get(\"driver_model\",\"unknown\").upper()})')"
+"%PY%" -c "from glass.engine import wbpp_gpu, wbpp_physical_memory as pm; b = wbpp_gpu._backend(); m = dict(b.device_memory_info(device_id=0)); free, audit = pm.initial_physical_capacity(m); p = audit['physical']; print(f'  CUDA OK: {p[\"uuid\"]} | {p[\"total_bytes\"]/1024**3:.1f} GiB total, {free/1024**3:.1f} GiB currently free ({p.get(\"driver_model\",\"unknown\").upper()})')"
 if errorlevel 1 echo [WARN] GPU self-check reported an issue. Check NVIDIA CUDA 13 driver and GPU architecture ^(RTX 40 / RTX 50 / PRO Blackwell^).
 
 echo.
